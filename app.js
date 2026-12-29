@@ -197,6 +197,12 @@ function progress(){
 // iPhone Home Screen apps are fussy about speech: choose the voice ourselves, keep a reference to the
 // utterance, and cancel only when something is really playing
 let utter=null;
+// what the voice is given: no bracketed notes, "or" for slashes, and headings in capitals read as words
+function spoken(t){
+  let x=t.replace(/\([^()]*\)/g,' ').replace(/[()]/g,' ').replace(/\s*\/\s*/g,' or ').replace(/\s+/g,' ').replace(/ ,/g,',').trim()||t;
+  if(/^[^a-z0-9]{6,}$/.test(x))x=x.replace(/İ/g,'I').toLowerCase();
+  return x;
+}
 if(window.speechSynthesis)speechSynthesis.getVoices(); // the list loads lazily
 function speak(text,button){
   const sy=window.speechSynthesis;
@@ -205,7 +211,7 @@ function speak(text,button){
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){} // play even in silent mode where supported
   if(sy.speaking||sy.pending)sy.cancel();
   sy.resume();
-  const u=utter=new SpeechSynthesisUtterance(text),vs=sy.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
+  const u=utter=new SpeechSynthesisUtterance(spoken(text)),vs=sy.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
   const v=vs.find(v=>/^(Daniel|Samantha|Karen|Moira)/.test(v.name))||vs.find(v=>v.localService&&/GB|US/.test(v.lang));
   u.lang='en-US';if(v){u.voice=v;u.lang=v.lang}
   u.rate=.9;
