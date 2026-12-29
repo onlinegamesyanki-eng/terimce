@@ -1,4 +1,4 @@
-const C='terimce-v17',F=['./','index.html','app.js','words.js','sentences.js','basics.js','milkey.js','manifest.webmanifest','icon-180.png','icon-512.png'];
+const C='terimce-v18',F=['./','index.html','app.js','words.js','sentences.js','basics.js','milkey.js','manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==C).map(n=>caches.delete(n))))));
 // cache first: opens instantly, even on a weak connection. A new version of this file downloads the update in the background.
