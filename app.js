@@ -36,7 +36,7 @@ if(S.v!==3){
 }
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 // accents and Turkish letters do not count: agrément = agrement, şart = sart
-const fold=s=>s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+const fold=s=>s.toLocaleLowerCase('tr').replace(/’/g,"'").normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
 const norm=s=>fold(s).replace(/\(.*?\)/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const accepts=(w,v)=>meanings(w).some(t=>[t,...t.split(/[\/,;]/)].some(x=>norm(x)===v));
 const variants=t=>[t,...t.split(/[\/,;|]/)].map(x=>x.replace(/\(.*?\)/g,'').trim()).filter(Boolean);
