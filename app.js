@@ -250,7 +250,8 @@ function end(){
 
 const filled=w=>(S.f||{})[w.id]||0;
 function fill(){
-  const all=W.filter(w=>w.ex&&show(w)),known=all.filter(w=>S.p[w.id]);
+  const all=W.filter(w=>w.ex&&show(w));if(!all.length)return;
+  const known=all.filter(w=>S.p[w.id]);
   Q=fewest(known.length>=8?known:all,filled).slice(0,10);total=Q.length;done=right=0;origin=home;blank();
 }
 function blank(){
@@ -362,4 +363,9 @@ const drop=cancel=>{
 };
 addEventListener('touchend',()=>drop(false));addEventListener('touchcancel',()=>drop(true));
 paint();home();
+// example sentences arrive just after the first screen, so the app opens quickly
+const loadEx=()=>{const s=document.createElement('script');s.src='sentences.js';
+  s.onload=()=>{for(const id in window.EX){const w=BY.get(id);if(w)w.ex=window.EX[id]}};
+  s.onerror=()=>{s.remove();setTimeout(loadEx,3000)};document.body.appendChild(s)};
+loadEx();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
