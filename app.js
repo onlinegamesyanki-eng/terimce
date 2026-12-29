@@ -5,6 +5,8 @@ try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const T=TOPICS.map(([name,list])=>({name,words:list.map(([id,en,tr,def,ex])=>({id,en,tr:tr.split('|'),def,ex,g:name}))}));
 const W=T.flatMap(t=>t.words),BY=new Map(W.map(w=>[w.id,w]));
+// night mode: dark background, same pink and purple accents
+const paint=()=>{const d=S.theme==='dark';document.documentElement.classList.toggle('dark',d);document.querySelector('meta[name=theme-color]').content=d?'#1c1b2b':'#fdf3f6'};
 // menu language only: terms, meanings and sentences stay as they are
 const L=(en,tr)=>S.lang==='tr'?tr:en;
 const TR_NAMES={'Starter (with sentences)':'Başlangıç (örnek cümleli)','International Relations':'Uluslararası İlişkiler','International Organisations':'Uluslararası Kuruluşlar','Law of the Sea':'Deniz Hukuku','General Legal':'Genel Hukuk','Criminal Law':'Ceza Hukuku','Migration':'Göç','Law Enforcement & Borders':'Kolluk ve Sınır Yönetimi','Population & Citizenship':'Nüfus ve Vatandaşlık','Judicial Institutions':'Yargı Kurumları','Economy & Finance':'Ekonomi ve Maliye','G-20':'G-20','Environment':'Çevre','Cultural Heritage':'Kültürel Miras','Copyright':'Telif Hakları','Music & Performing Arts':'Müzik ve Sahne Sanatları','Country Names':'Ülke Adları','Capitals':'Başkentler','Military':'Askeri','Public Institutions':'Kamu Kurumları'};
@@ -137,14 +139,16 @@ function progress(){
   page(title(L('Progress','İlerleme'))+`<div class="card"><b>${L('Correct answers, last 14 days','Son 14 günde doğru cevaplar')}</b><div class="chart">${days.map(v=>`<div><small>${v||''}</small><i style="height:${v/max*100}px"></i></div>`).join('')}</div></div>
   <div class="card"><b>${L('Words learned by topic','Konulara göre öğrenilen kelimeler')}</b>${T.map(x=>{const n=x.words.filter(w=>(S.p[w.id]||{}).lv>=3).length;return n?`<p class="row">${esc(nm(x.name))} <small>${n}/${x.words.length}</small></p><span class="meter"><i style="width:${n/x.words.length*100}%"></i></span>`:''}).join('')||`<p class="soft">${L('A word counts as learned after three correct reviews.','Bir kelime üç doğru tekrardan sonra öğrenilmiş sayılır.')}</p>`}</div>
   <div class="card"><b>${L('Daily goal and review limit','Günlük hedef ve tekrar sınırı')}</b><select id="goal">${[100,200,300,400,500].map(n=>`<option ${n===S.goal?'selected':''}>${n}</option>`).join('')}</select><p class="row">${L('Words you get right the first time','İlk seferde bildiğin kelimeler')}</p><select id="skip"><option value="1" ${S.skip?'selected':''}>${L('Check again after 100 days','100 gün sonra tekrar sor')}</option><option value="0" ${S.skip?'':'selected'}>${L('Review them like other words','Diğer kelimeler gibi tekrar et')}</option></select></div>
+  <div class="card"><b>${L('Appearance','Görünüm')}</b><select id="theme"><option value="light">${L('Light','Açık')}</option><option value="dark" ${S.theme==='dark'?'selected':''}>${L('Night mode','Gece modu')}</option></select></div>
   <div class="card"><b>Dil / Language</b><select id="lang"><option value="en" ${S.lang==='tr'?'':'selected'}>English</option><option value="tr" ${S.lang==='tr'?'selected':''}>Türkçe</option></select></div>
   <button class="btn plain" id="exp">${L('Back up progress','İlerlemeyi yedekle')}</button><label class="btn plain file">${L('Restore backup','Yedeği geri yükle')}<input type="file" id="imp" accept=".json,application/json"></label>`);
   wireBack(home);
+  $('theme').onchange=e=>{S.theme=e.target.value;save();paint()};
   $('goal').onchange=e=>{S.goal=+e.target.value;save()};
   $('lang').onchange=e=>{S.lang=e.target.value;save();progress()};
   $('skip').onchange=e=>{S.skip=e.target.value==='1';save()};
   $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='terimce-backup.json';a.click()};
   $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,...d};save();home()}catch(x){alert(L('That file is not a Terimce backup.','Bu dosya bir Terimce yedeği değil.'))}};
 }
-home();
+paint();home();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
