@@ -1,6 +1,6 @@
 const app=document.getElementById('app'),KEY='terimce2',SIZE=50;
 const GAPS=[1,1,3,7,15]; // days to next review by level; top level repeats twice a month
-let S={p:{},days:{},goal:300,skip:true};
+let S={p:{},days:{},goal:300,skip:true,basics:true,known:{}};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const T=TOPICS.map(([name,list])=>({name,words:list.map(([id,en,tr,def,ex])=>({id,en,tr:tr.split('|'),def,ex,g:name}))}));
@@ -11,6 +11,10 @@ const paint=()=>{const d=S.theme==='dark';document.documentElement.classList.tog
 const L=(en,tr)=>S.lang==='tr'?tr:en;
 const TR_NAMES={'Starter (with sentences)':'Başlangıç (örnek cümleli)','International Relations':'Uluslararası İlişkiler','International Organisations':'Uluslararası Kuruluşlar','Law of the Sea':'Deniz Hukuku','General Legal':'Genel Hukuk','Criminal Law':'Ceza Hukuku','Migration':'Göç','Law Enforcement & Borders':'Kolluk ve Sınır Yönetimi','Population & Citizenship':'Nüfus ve Vatandaşlık','Judicial Institutions':'Yargı Kurumları','Economy & Finance':'Ekonomi ve Maliye','G-20':'G-20','Environment':'Çevre','Cultural Heritage':'Kültürel Miras','Copyright':'Telif Hakları','Music & Performing Arts':'Müzik ve Sahne Sanatları','Country Names':'Ülke Adları','Capitals':'Başkentler','Military':'Askeri','Public Institutions':'Kamu Kurumları'};
 const nm=n=>S.lang==='tr'?TR_NAMES[n]||n:n;
+// words the learner never wants to see: marked "I know this", or basic ones while the switch is on
+const BASICS=new Set(window.BASIC||[]);
+const show=w=>!S.known[w.id]&&!(S.basics&&BASICS.has(w.id));
+let undo=null; // last word marked as known
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const day=(d=new Date())=>Math.floor((d.getTime()-d.getTimezoneOffset()*6e4)/864e5);
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -25,8 +29,8 @@ const page=(h,back=null)=>{
   dir=1;
 };
 const back=()=>{if(goBack){dir=-1;goBack()}};
-const due=()=>Object.keys(S.p).filter(i=>S.p[i].due<=day()&&BY.has(i)).sort((a,b)=>S.p[a].due-S.p[b].due).map(i=>BY.get(i));
-const hard=()=>Object.keys(S.p).filter(i=>S.p[i].miss&&S.p[i].lv<4&&BY.has(i)).sort((a,b)=>S.p[b].miss-S.p[a].miss).map(i=>BY.get(i));
+const due=()=>Object.keys(S.p).filter(i=>S.p[i].due<=day()&&BY.has(i)&&show(BY.get(i))).sort((a,b)=>S.p[a].due-S.p[b].due).map(i=>BY.get(i));
+const hard=()=>Object.keys(S.p).filter(i=>S.p[i].miss&&S.p[i].lv<4&&BY.has(i)&&show(BY.get(i))).sort((a,b)=>S.p[b].miss-S.p[a].miss).map(i=>BY.get(i));
 const title=name=>`<div class="top"><button class="x" id="back" aria-label="${L('Back','Geri')}">‹</button><h2>${esc(name)}</h2></div>`;
 const wireBack=()=>$('back').onclick=back;
 
@@ -53,18 +57,19 @@ function home(){
 
 const seenIn=L=>L.filter(w=>S.p[w.id]).length;
 function topics(){
-  page(title(L('Choose a topic','Konu seç'))+T.map((t,i)=>{const n=seenIn(t.words);return `<button class="opt" data-i="${i}">${esc(nm(t.name))}<small>${t.words.length} ${L('words','kelime')} · ${n} ${L('studied','çalışıldı')}</small><span class="meter"><i style="width:${n/t.words.length*100}%"></i></span></button>`}).join(''),home);
+  page(title(L('Choose a topic','Konu seç'))+T.map((t,i)=>{const open=t.words.filter(show),n=seenIn(open);return `<button class="opt" data-i="${i}">${esc(nm(t.name))}<small>${open.length} ${L('words','kelime')} · ${n} ${L('studied','çalışıldı')}</small><span class="meter"><i style="width:${n/(open.length||1)*100}%"></i></span></button>`}).join(''),home);
   wireBack();app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>packs(T[b.dataset.i]));
   const x=T.findIndex(t=>t.name==='Military');app.querySelector(`[data-i="${x}"]`).insertAdjacentHTML('beforebegin',`<p class="soft row">${L('Extra: large topics for later','Ek: sonraya bırakılabilecek büyük konular')}</p>`);
 }
 function packs(t){
   const n=Math.ceil(t.words.length/SIZE);
-  page(title(nm(t.name))+`<p class="soft">${L('Pick a pack. Each has up to 50 words.','Bir paket seç. Her pakette en fazla 50 kelime var.')}</p><div class="grid">`+Array.from({length:n},(_,i)=>{const part=t.words.slice(i*SIZE,(i+1)*SIZE),s=seenIn(part);return `<button class="opt ${s===part.length?'ok':''}" data-i="${i}">${L('Pack','Paket')} ${i+1}<small>${s}/${part.length}</small></button>`}).join('')+'</div>',topics);
-  wireBack();app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;origin=()=>packs(t);start(t.words.slice(i*SIZE,(i+1)*SIZE),'pack')});
+  page(title(nm(t.name))+`<p class="soft">${L('Pick a pack. Each has up to 50 words.','Bir paket seç. Her pakette en fazla 50 kelime var.')}</p><div class="grid">`+Array.from({length:n},(_,i)=>{const all=t.words.slice(i*SIZE,(i+1)*SIZE),part=all.filter(show),s=seenIn(part);return `<button class="opt ${s===part.length?'ok':''}" data-i="${i}" ${part.length?'':'disabled'}>${L('Pack','Paket')} ${i+1}<small>${s}/${part.length}${all.some(w=>w.ex)?' · '+L('sentences','cümleli'):''}</small></button>`}).join('')+'</div>',topics);
+  wireBack();app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;origin=()=>packs(t);start(t.words.slice(i*SIZE,(i+1)*SIZE).filter(show),'pack')});
 }
 
 let Q=[],total=0,done=0,right=0;
 function start(list,mode){
+  undo=null;
   // a pack asks only new or due words; once everything is scheduled it becomes free practice
   if(mode==='pack'){const open=list.filter(w=>!S.p[w.id]||S.p[w.id].due<=day());if(open.length)list=open}
   list.forEach(w=>w.retry=false);Q=shuffle(list);total=Q.length;done=right=0;keep();ask()}
@@ -74,8 +79,8 @@ function keep(){
   save();
 }
 function resume(){
-  const o=S.ses;Q=o.ids.map(i=>BY.get(i)).filter(Boolean);Q.forEach(w=>w.retry=o.retry.includes(w.id));
-  total=o.total;done=o.done;right=o.right;origin=home;ask();
+  const o=S.ses;undo=null;Q=o.ids.map(i=>BY.get(i)).filter(w=>w&&show(w));Q.forEach(w=>w.retry=o.retry.includes(w.id));
+  total=o.total-(o.ids.length-Q.length);done=o.done;right=o.right;origin=home;ask();
 }
 const bar=()=>`<div class="bar"><button class="x" id="quit" aria-label="${L('Close','Kapat')}">×</button><div><i style="width:${done/total*100}%;--from:${Math.max(0,done-1)/total*100}%"></i></div><small>${done}/${total}</small></div>`;
 const head=w=>`${bar()}<div class="card"><span class="tag">${esc(nm(w.g))}</span><div class="word ${w.en.length>30?'long':''}">${esc(w.en)}</div><button class="say" data-say="${esc(w.en)}" aria-label="${L('Listen','Dinle')}">🔊</button>${w.def?`<p class="soft">${esc(w.def)}</p>`:''}</div>`;
@@ -88,13 +93,25 @@ function wrongOnes(w,get,pool){
   return [...new Set(shuffle(pool).map(get))].filter(x=>x!==mine&&!w.tr.includes(x)).slice(0,3);
 }
 
+const knowBtn=()=>`<button class="btn plain" id="know">${L('I know this, never ask again','Biliyorum, bir daha sorma')}</button>`;
+function markKnown(w){
+  const i=Q.indexOf(w),counted=i<0; // not in the queue: it was just answered correctly
+  if(i>-1){Q.splice(i,1);total--}
+  S.known[w.id]=1;undo={w,counted};keep();dir=1;ask();
+}
+function unmark(){
+  const {w,counted}=undo;undo=null;delete S.known[w.id];
+  if(!counted){w.retry=false;Q.unshift(w);total++}
+  keep();dir=0;ask();
+}
 function ask(){
-  if(!Q.length)return end();
+  if(!Q.length){keep();return end()}
   const w=Q[0],typing=S.p[w.id]&&S.p[w.id].lv>0&&w.tr[0].length<=28;
   page(head(w)+(typing
    ?`<form id="f"><input type="text" id="a" placeholder="Türkçesini yaz" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="tr"><button class="btn">${L('Check','Kontrol et')}</button></form><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>`
-   :`<div id="opts"></div><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>`),origin);
-  $('quit').onclick=back;
+   :`<div id="opts"></div><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>`)+knowBtn()+(undo?`<button class="btn plain" id="undo">${L('Undo','Geri al')}: ${esc(undo.w.en)}</button>`:''),origin);
+  $('quit').onclick=back;$('know').onclick=()=>markKnown(w);
+  if(undo)$('undo').onclick=unmark;
   if(typing){
     $('f').onsubmit=e=>{e.preventDefault();const v=norm($('a').value);if(v)answer(w,accepts(w,v),$('a').value,true)};
     $('idk').onclick=()=>answer(w,false);$('a').focus();
@@ -112,6 +129,7 @@ function sentence(w,n){
 }
 
 function answer(w,ok,picked,typed){
+  undo=null;
   const t=day(),before=S.p[w.id]?{...S.p[w.id]}:{lv:0,n:0,miss:0};
   const firstTry=!w.retry;
   const set=good=>{
@@ -127,18 +145,20 @@ function answer(w,ok,picked,typed){
   Q.shift();w.retry=!ok;if(ok){done++;right++}else Q.splice(Math.min(4,Q.length),0,w);
   keep();dir=0;
   page(head(w)+`<div class="card pop ${ok?'ok':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
-  <button class="btn" id="next">${L('Continue','Devam')}</button>${!ok&&typed?`<button class="btn plain" id="was">${L('My answer was right','Cevabım doğruydu')}</button>`:''}`,origin);
+  <button class="btn" id="next">${L('Continue','Devam')}</button>${!ok&&typed?`<button class="btn plain" id="was">${L('My answer was right','Cevabım doğruydu')}</button>`:''}${knowBtn()}`,origin);
+  $('know').onclick=()=>markKnown(w);
   $('quit').onclick=back;$('next').onclick=ask;
   if($('was'))$('was').onclick=()=>{const i=Q.indexOf(w);if(i>-1)Q.splice(i,1);w.retry=false;set(true);S.days[t]=(S.days[t]||0)+1;save();done++;right++;keep();ask()};
 }
 
 function end(){
-  page(`<div class="card hero"><div><h2>${L('Session complete','Çalışma tamamlandı')}</h2><small>${L(right+' words answered correctly',right+' kelime doğru cevaplandı')}</small></div></div><button class="btn" id="h">${L('Back home','Ana sayfa')}</button>`,home);
+  page(`<div class="card hero"><div><h2>${L('Session complete','Çalışma tamamlandı')}</h2><small>${L(right+' words answered correctly',right+' kelime doğru cevaplandı')}</small></div></div><button class="btn" id="h">${L('Back home','Ana sayfa')}</button>${undo?`<button class="btn plain" id="undo">${L('Undo','Geri al')}: ${esc(undo.w.en)}</button>`:''}`,home);
+  if(undo)$('undo').onclick=unmark;
   $('h').onclick=back;
 }
 
 function fill(){
-  const all=W.filter(w=>w.ex),known=all.filter(w=>S.p[w.id]);
+  const all=W.filter(w=>w.ex&&show(w)),known=all.filter(w=>S.p[w.id]);
   Q=shuffle(known.length>=8?known:all).slice(0,10);total=Q.length;done=right=0;origin=home;blank();
 }
 function blank(){
@@ -158,16 +178,20 @@ function progress(){
   page(title(L('Progress','İlerleme'))+`<div class="card"><b>${L('Correct answers, last 14 days','Son 14 günde doğru cevaplar')}</b><div class="chart">${days.map(v=>`<div><small>${v||''}</small><i style="height:${v/max*100}px"></i></div>`).join('')}</div></div>
   <div class="card"><b>${L('Words learned by topic','Konulara göre öğrenilen kelimeler')}</b>${T.map(x=>{const n=x.words.filter(w=>(S.p[w.id]||{}).lv>=3).length;return n?`<p class="row">${esc(nm(x.name))} <small>${n}/${x.words.length}</small></p><span class="meter"><i style="width:${n/x.words.length*100}%"></i></span>`:''}).join('')||`<p class="soft">${L('A word counts as learned after three correct reviews.','Bir kelime üç doğru tekrardan sonra öğrenilmiş sayılır.')}</p>`}</div>
   <div class="card"><b>${L('Daily goal and review limit','Günlük hedef ve tekrar sınırı')}</b><select id="goal">${[100,200,300,400,500].map(n=>`<option ${n===S.goal?'selected':''}>${n}</option>`).join('')}</select><p class="row">${L('Words you get right the first time','İlk seferde bildiğin kelimeler')}</p><select id="skip"><option value="1" ${S.skip?'selected':''}>${L('Check again after 100 days','100 gün sonra tekrar sor')}</option><option value="0" ${S.skip?'':'selected'}>${L('Review them like other words','Diğer kelimeler gibi tekrar et')}</option></select></div>
+  <div class="card"><b>${L('Basic words','Basit kelimeler')}</b><select id="basics"><option value="1">${L('Skip them','Atla')} (${BASICS.size})</option><option value="0" ${S.basics?'':'selected'}>${L('Ask them too','Onları da sor')}</option></select><p class="soft row">${L('Terms that look the same in Turkish, and obvious place names.','Türkçesiyle neredeyse aynı yazılan terimler ve bariz yer adları.')}</p>
+   <p class="row">${L('Marked "I know this"','"Biliyorum" dediklerin')}: <b>${Object.keys(S.known).length}</b></p>${Object.keys(S.known).length?`<button class="btn plain" id="unknow">${L('Ask them again','Tekrar sor')}</button>`:''}</div>
   <div class="card"><b>${L('Appearance','Görünüm')}</b><select id="theme"><option value="light">${L('Light','Açık')}</option><option value="dark" ${S.theme==='dark'?'selected':''}>${L('Night mode','Gece modu')}</option></select></div>
   <div class="card"><b>Dil / Language</b><select id="lang"><option value="en" ${S.lang==='tr'?'':'selected'}>English</option><option value="tr" ${S.lang==='tr'?'selected':''}>Türkçe</option></select></div>
   <button class="btn plain" id="exp">${L('Back up progress','İlerlemeyi yedekle')}</button><label class="btn plain file">${L('Restore backup','Yedeği geri yükle')}<input type="file" id="imp" accept=".json,application/json"></label>`,home);
   wireBack();
+  $('basics').onchange=e=>{S.basics=e.target.value==='1';save()};
+  if($('unknow'))$('unknow').onclick=()=>{if(confirm(L('Ask all the words you marked as known again?','Bildiğini işaretlediğin tüm kelimeler tekrar sorulsun mu?'))){S.known={};save();dir=0;progress()}};
   $('theme').onchange=e=>{S.theme=e.target.value;save();paint()};
   $('goal').onchange=e=>{S.goal=+e.target.value;save()};
   $('lang').onchange=e=>{S.lang=e.target.value;save();dir=0;progress()};
   $('skip').onchange=e=>{S.skip=e.target.value==='1';save()};
   $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='terimce-backup.json';a.click()};
-  $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,...d};save();home()}catch(x){alert(L('That file is not a Terimce backup.','Bu dosya bir Terimce yedeği değil.'))}};
+  $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,basics:true,known:{},...d};save();home()}catch(x){alert(L('That file is not a Terimce backup.','Bu dosya bir Terimce yedeği değil.'))}};
 }
 
 app.addEventListener('click',e=>{
