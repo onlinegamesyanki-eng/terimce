@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Terimce">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fdf3f6">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Terimce</title>
+<style>
+:root{--bg:#fdf3f6;--card:#fff;--ink:#331a30;--soft:#7d5f77;--line:#f3d9e2;--main:#7b2d6b;--coral:#e0457b;--ok:#12996b;--okbg:#e3f6ee;--no:#d93b52;--nobg:#fde8eb;--sun:#ffc83d}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 24px)}
+h1{font-size:30px;letter-spacing:-.02em}h1 span{color:var(--coral)}
+.card{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:20px;margin-top:14px;box-shadow:0 5px 0 var(--line)}
+.hero{background:var(--main);border-color:var(--main);color:#fff;box-shadow:0 5px 0 #561d4a;display:flex;gap:18px;align-items:center}
+.ring{width:104px;height:104px;border-radius:50%;flex:none;display:grid;place-items:center}
+.ring b{width:80px;height:80px;border-radius:50%;background:var(--main);display:grid;place-items:center;font-size:24px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stats .card{padding:12px;text-align:center}.stats b{display:block;font-size:24px}
+small,.soft{color:var(--soft)}.hero small{color:#f6d5ee}
+button,select{font:inherit;color:inherit}
+.btn{display:block;width:100%;border:0;border-radius:16px;padding:15px;margin-top:14px;font-weight:700;background:var(--coral);color:#fff;box-shadow:0 4px 0 #b52e60;cursor:pointer}
+.btn:active{transform:translateY(3px);box-shadow:none}
+.plain{background:var(--card);color:var(--ink);border:2px solid var(--line);box-shadow:0 4px 0 var(--line)}
+.opt{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:10px;box-shadow:0 3px 0 var(--line);font-weight:600}
+.opt.ok,.ok{background:var(--okbg);border-color:var(--ok)}.opt.no,.no{background:var(--nobg);border-color:var(--no)}
+.bar{display:flex;gap:12px;align-items:center}.bar div{flex:1;height:12px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--sun)}
+.x{background:none;border:0;font-size:26px;color:var(--soft)}
+.tag{display:inline-block;font-size:12px;font-weight:700;background:#f7e3f2;color:var(--main);padding:4px 10px;border-radius:20px}
+.word{font-size:32px;font-weight:800;margin:10px 0 6px;letter-spacing:-.02em;overflow-wrap:anywhere}
+input[type=text],select{width:100%;border:2px solid var(--line);border-radius:16px;padding:14px;margin-top:12px;background:var(--card);font-size:18px}
+input:focus{outline:3px solid var(--main);border-color:transparent}
+.ex{border-left:5px solid var(--sun);padding-left:12px;margin-top:14px}.ex mark{background:#fff0c2;color:inherit;border-radius:4px}
+label.file{text-align:center}label.file input{display:none}
+h2{font-size:21px}.top{display:flex;gap:12px;align-items:center}.top .x{font-size:36px}
+.alt{background:var(--main);box-shadow:0 4px 0 #561d4a}button:disabled.btn{opacity:.45}.opt:disabled{color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.opt small{display:block;font-weight:400}.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.grid .opt{text-align:center}
+.meter{display:block;height:8px;background:var(--line);border-radius:9px;margin-top:8px;overflow:hidden}.meter i{display:block;height:100%;background:var(--coral)}
+.word.long{font-size:23px}.sent{font-size:20px;margin:12px 0}.gap{display:inline-block;width:110px;border-bottom:3px solid var(--coral)}.row{margin-top:12px}
+.chart{display:flex;align-items:flex-end;gap:4px;height:130px;margin-top:10px}.chart div{flex:1;text-align:center;font-size:10px}.chart i{display:block;background:var(--main);border-radius:5px 5px 0 0;min-height:3px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="words.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

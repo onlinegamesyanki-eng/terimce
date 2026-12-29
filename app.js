@@ -1,0 +1,144 @@
+const app=document.getElementById('app'),KEY='terimce2',SIZE=50;
+const GAPS=[1,1,3,7,15]; // days to next review by level; top level repeats twice a month
+let S={p:{},days:{},goal:300,skip:true};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const T=TOPICS.map(([name,list])=>({name,words:list.map(([id,en,tr,def,ex])=>({id,en,tr:tr.split('|'),def,ex,g:name}))}));
+const W=T.flatMap(t=>t.words),BY=new Map(W.map(w=>[w.id,w]));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const day=(d=new Date())=>Math.floor((d.getTime()-d.getTimezoneOffset()*6e4)/864e5);
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const norm=s=>s.toLocaleLowerCase('tr').replace(/\(.*?\)/g,'').replace(/[çğıöşüâîû]/g,c=>'cgiosuaiu'['çğıöşüâîû'.indexOf(c)]).replace(/[^a-z0-9]+/g,' ').trim();
+const accepts=(w,v)=>w.tr.some(t=>[t,...t.split(/[\/,;]/)].some(x=>norm(x)===v));
+const $=id=>document.getElementById(id);
+const page=h=>{app.innerHTML=h;scrollTo(0,0)};
+const due=()=>Object.keys(S.p).filter(i=>S.p[i].due<=day()&&BY.has(i)).sort((a,b)=>S.p[a].due-S.p[b].due).map(i=>BY.get(i));
+const hard=()=>Object.keys(S.p).filter(i=>S.p[i].miss&&S.p[i].lv<4&&BY.has(i)).sort((a,b)=>S.p[b].miss-S.p[a].miss).map(i=>BY.get(i));
+const title=name=>`<div class="top"><button class="x" id="back" aria-label="Back">‹</button><h2>${esc(name)}</h2></div>`;
+const wireBack=f=>$('back').onclick=f;
+
+function streak(){let d=day(),n=0;if(!S.days[d])d--;while(S.days[d]){n++;d--}return n}
+
+function home(){
+  const today=S.days[day()]||0,pct=Math.min(100,today/S.goal*100),D=due().length,H=hard().length;
+  const learned=Object.values(S.p).filter(p=>p.lv>=3).length;
+  page(`<h1>Terim<span>ce</span></h1><p class="soft">Foreign affairs terms</p>
+  <div class="card hero"><div class="ring" style="background:conic-gradient(var(--sun) ${pct}%,#ffffff40 0)"><b>${today}</b></div>
+   <div><h2>Today's goal</h2><small>${today>=S.goal?'Goal reached. Well done.':(S.goal-today)+' correct answers to go'}</small></div></div>
+  <div class="stats"><div class="card"><b>${streak()}</b><small>day streak</small></div><div class="card"><b>${D}</b><small>to review</small></div><div class="card"><b>${learned}</b><small>learned</small></div></div>
+  <button class="btn" id="pk">Choose today's pack</button>
+  <button class="btn alt" id="rv" ${D?'':'disabled'}>Review (${Math.min(D,S.goal)})</button>
+  <div class="two"><button class="btn plain" id="fill">Fill the blank</button><button class="btn plain" id="hd" ${H?'':'disabled'}>Hard words (${H})</button></div>
+  <button class="btn plain" id="pr">Progress and settings</button>`);
+  $('pk').onclick=topics;
+  $('rv').onclick=()=>start(due().slice(0,S.goal),'review');
+  $('hd').onclick=()=>start(hard().slice(0,SIZE),'hard');
+  $('fill').onclick=fill;$('pr').onclick=progress;
+}
+
+const seenIn=L=>L.filter(w=>S.p[w.id]).length;
+function topics(){
+  page(title('Choose a topic')+T.map((t,i)=>{const n=seenIn(t.words);return `<button class="opt" data-i="${i}">${esc(t.name)}<small>${t.words.length} words · ${n} studied</small><span class="meter"><i style="width:${n/t.words.length*100}%"></i></span></button>`}).join(''));
+  wireBack(home);app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>packs(T[b.dataset.i]));
+  const x=T.findIndex(t=>t.name==='Military');app.querySelector(`[data-i="${x}"]`).insertAdjacentHTML('beforebegin','<p class="soft row">Extra: large topics for later</p>');
+}
+function packs(t){
+  const n=Math.ceil(t.words.length/SIZE);
+  page(title(t.name)+'<p class="soft">Pick a pack. Each has up to 50 words.</p><div class="grid">'+Array.from({length:n},(_,i)=>{const L=t.words.slice(i*SIZE,(i+1)*SIZE),s=seenIn(L);return `<button class="opt ${s===L.length?'ok':''}" data-i="${i}">Pack ${i+1}<small>${s}/${L.length}</small></button>`}).join('')+'</div>');
+  wireBack(topics);app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;start(t.words.slice(i*SIZE,(i+1)*SIZE),'pack')});
+}
+
+let Q=[],total=0,done=0,right=0;
+function start(list,mode){
+  // a pack asks only new or due words; once everything is scheduled it becomes free practice
+  if(mode==='pack'){const open=list.filter(w=>!S.p[w.id]||S.p[w.id].due<=day());if(open.length)list=open}
+  list.forEach(w=>w.retry=false);Q=shuffle(list);total=Q.length;done=right=0;ask()}
+const bar=()=>`<div class="bar"><button class="x" id="quit" aria-label="Close">×</button><div><i style="width:${done/total*100}%"></i></div><small>${done}/${total}</small></div>`;
+const head=w=>`${bar()}<div class="card"><span class="tag">${esc(w.g)}</span><div class="word ${w.en.length>30?'long':''}">${esc(w.en)}</div>${w.def?`<p class="soft">${esc(w.def)}</p>`:''}</div>`;
+
+function options(list,isRight,onPick){
+  shuffle(list).forEach(o=>{const b=document.createElement('button');b.className='opt';b.textContent=o;b.onclick=()=>onPick(isRight(o),o);$('opts').append(b)});
+}
+function wrongOnes(w,get,pool){
+  const mine=get(w);
+  return [...new Set(shuffle(pool).map(get))].filter(x=>x!==mine&&!w.tr.includes(x)).slice(0,3);
+}
+
+function ask(){
+  if(!Q.length)return end();
+  const w=Q[0],typing=S.p[w.id]&&S.p[w.id].lv>0&&w.tr[0].length<=28;
+  page(head(w)+(typing
+   ?`<form id="f"><input type="text" id="a" placeholder="Türkçesini yaz" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="tr"><button class="btn">Check</button></form><button class="btn plain" id="idk">I don't know</button>`
+   :'<div id="opts"></div><button class="btn plain" id="idk">I don\'t know</button>'));
+  $('quit').onclick=home;
+  if(typing){
+    $('f').onsubmit=e=>{e.preventDefault();const v=norm($('a').value);if(v)answer(w,accepts(w,v),$('a').value,true)};
+    $('idk').onclick=()=>answer(w,false);$('a').focus();
+  }else{
+    const pool=T.find(t=>t.name===w.g).words;
+    $('idk').onclick=()=>answer(w,false);
+    options([w.tr[0],...wrongOnes(w,x=>x.tr[0],pool.length>3?pool:W)],o=>o===w.tr[0],(ok,o)=>answer(w,ok,o));
+  }
+}
+
+function sentence(w,n){
+  if(!w.ex)return '';
+  const [en,tr]=w.ex[n%w.ex.length],i=en.toLowerCase().indexOf(w.en.toLowerCase());
+  return `<div class="card"><b>In a sentence</b><div class="ex"><p>${esc(en.slice(0,i))}<mark>${esc(en.slice(i,i+w.en.length))}</mark>${esc(en.slice(i+w.en.length))}</p><p class="soft">${esc(tr)}</p></div></div>`;
+}
+
+function answer(w,ok,picked,typed){
+  const t=day(),before=S.p[w.id]?{...S.p[w.id]}:{lv:0,n:0,miss:0};
+  const firstTry=!w.retry;
+  const set=good=>{
+    // a retry in the same session only clears the card; it stays due tomorrow
+    const lv=good?(firstTry?Math.min(4,before.lv+1):before.lv):0;
+    // fast first pass: right at first sight means no reviews for 100 days
+    const known=good&&S.skip&&before.n===0&&firstTry;
+    S.p[w.id]={lv:known?4:lv,due:t+(known?100:GAPS[lv]),n:before.n+1,miss:(before.miss||0)+(good?0:1)};
+  };
+  // practising a word before it is due never pushes it further away
+  if(!(ok&&firstTry&&before.n&&before.due>t))set(ok);
+  if(ok)S.days[t]=(S.days[t]||0)+1;save();
+  Q.shift();w.retry=!ok;if(ok){done++;right++}else Q.splice(Math.min(4,Q.length),0,w);
+  page(head(w)+`<div class="card ${ok?'ok':'no'}" role="status"><b>${ok?'Correct!':'Not quite. It will come back.'}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${!ok&&picked?`<small>Your answer: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
+  <button class="btn" id="next">Continue</button>${!ok&&typed?'<button class="btn plain" id="was">My answer was right</button>':''}`);
+  $('quit').onclick=home;$('next').onclick=ask;
+  if($('was'))$('was').onclick=()=>{const i=Q.indexOf(w);if(i>-1)Q.splice(i,1);w.retry=false;set(true);S.days[t]=(S.days[t]||0)+1;save();done++;right++;ask()};
+}
+
+function end(){
+  page(`<div class="card hero"><div><h2>Session complete</h2><small>${right} words answered correctly</small></div></div><button class="btn" id="h">Back home</button>`);
+  $('h').onclick=home;
+}
+
+function fill(){
+  const all=W.filter(w=>w.ex),known=all.filter(w=>S.p[w.id]);
+  Q=shuffle(known.length>=8?known:all).slice(0,10);total=Q.length;done=right=0;blank();
+}
+function blank(){
+  if(!Q.length)return end();
+  const w=Q.shift(),[en,tr]=w.ex[Math.random()*w.ex.length|0],i=en.toLowerCase().indexOf(w.en.toLowerCase());
+  page(`${bar()}<div class="card"><span class="tag">Fill the blank</span><p class="sent">${esc(en.slice(0,i))}<span class="gap"></span>${esc(en.slice(i+w.en.length))}</p><p class="soft">${esc(tr)}</p></div><div id="opts"></div>`);
+  $('quit').onclick=home;
+  options([w.en,...wrongOnes(w,x=>x.en,W.filter(x=>x.ex))],o=>o===w.en,(ok,o)=>{
+    done++;if(ok)right++;
+    app.querySelectorAll('.opt').forEach(b=>{b.disabled=true;if(b.textContent===w.en)b.classList.add('ok');else if(b.textContent===o)b.classList.add('no')});
+    app.insertAdjacentHTML('beforeend','<button class="btn" id="next">Continue</button>');$('next').onclick=blank;$('next').scrollIntoView({block:'nearest'});
+  });
+}
+
+function progress(){
+  const t=day(),days=Array.from({length:14},(_,i)=>S.days[t-13+i]||0),max=Math.max(S.goal,...days);
+  page(title('Progress')+`<div class="card"><b>Correct answers, last 14 days</b><div class="chart">${days.map(v=>`<div><small>${v||''}</small><i style="height:${v/max*100}px"></i></div>`).join('')}</div></div>
+  <div class="card"><b>Words learned by topic</b>${T.map(x=>{const n=x.words.filter(w=>(S.p[w.id]||{}).lv>=3).length;return n?`<p class="row">${esc(x.name)} <small>${n}/${x.words.length}</small></p><span class="meter"><i style="width:${n/x.words.length*100}%"></i></span>`:''}).join('')||'<p class="soft">A word counts as learned after three correct reviews.</p>'}</div>
+  <div class="card"><b>Daily goal and review limit</b><select id="goal">${[100,200,300,400,500].map(n=>`<option ${n===S.goal?'selected':''}>${n}</option>`).join('')}</select><p class="row">Words you get right the first time</p><select id="skip"><option value="1" ${S.skip?'selected':''}>Check again after 100 days</option><option value="0" ${S.skip?'':'selected'}>Review them like other words</option></select></div>
+  <button class="btn plain" id="exp">Back up progress</button><label class="btn plain file">Restore backup<input type="file" id="imp" accept=".json,application/json"></label>`);
+  wireBack(home);
+  $('goal').onchange=e=>{S.goal=+e.target.value;save()};
+  $('skip').onchange=e=>{S.skip=e.target.value==='1';save()};
+  $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='terimce-backup.json';a.click()};
+  $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,...d};save();home()}catch(x){alert('That file is not a Terimce backup.')}};
+}
+home();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
