@@ -194,10 +194,26 @@ function progress(){
   $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,basics:true,known:{},...d};save();home()}catch(x){alert(L('That file is not a Terimce backup.','Bu dosya bir Terimce yedeği değil.'))}};
 }
 
-app.addEventListener('click',e=>{
-  const b=e.target.closest('[data-say]');if(!b||!window.speechSynthesis)return;
-  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(b.dataset.say);u.lang='en-GB';u.rate=.9;speechSynthesis.speak(u);
-});
+// iPhone Home Screen apps are fussy about speech: choose the voice ourselves, keep a reference to the
+// utterance, and cancel only when something is really playing
+let utter=null;
+if(window.speechSynthesis)speechSynthesis.getVoices(); // the list loads lazily
+function speak(text,button){
+  const sy=window.speechSynthesis;
+  const fail=()=>{if(button.isConnected&&!$('mute'))button.closest('.card').insertAdjacentHTML('beforeend',`<p class="soft row" id="mute">${L('The sound did not start. Close the app fully and open it again.','Ses başlamadı. Uygulamayı tamamen kapatıp yeniden aç.')}</p>`)};
+  if(!sy)return fail();
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){} // play even in silent mode where supported
+  if(sy.speaking||sy.pending)sy.cancel();
+  sy.resume();
+  const u=utter=new SpeechSynthesisUtterance(text),vs=sy.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
+  const v=vs.find(v=>/^(Daniel|Samantha|Karen|Moira)/.test(v.name))||vs.find(v=>v.localService&&/GB|US/.test(v.lang));
+  u.lang='en-US';if(v){u.voice=v;u.lang=v.lang}
+  u.rate=.9;
+  let started=false;u.onstart=()=>started=true;
+  sy.speak(u);
+  setTimeout(()=>{if(!started&&utter===u)fail()},2500);
+}
+app.addEventListener('click',e=>{const b=e.target.closest('[data-say]');if(b)speak(b.dataset.say,b)});
 
 // swipe right goes back; swipe left presses Continue. The screen follows the finger.
 let sw=null;
