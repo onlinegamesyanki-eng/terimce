@@ -15,11 +15,15 @@ const nm=n=>S.lang==='tr'?TR_NAMES[n]||n:n;
 const BASICS=new Set(window.BASIC||[]);
 const show=w=>!S.known[w.id]&&!(S.basics&&BASICS.has(w.id));
 let undo=null; // last word marked as known
+// the same English term can sit in several topics with different Turkish: all of them are correct answers
+const SAME=new Map();
+W.forEach(w=>{const k=w.en.toLowerCase();SAME.set(k,[...new Set([...(SAME.get(k)||[]),...w.tr])])});
+const meanings=w=>SAME.get(w.en.toLowerCase());
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const day=(d=new Date())=>Math.floor((d.getTime()-d.getTimezoneOffset()*6e4)/864e5);
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const norm=s=>s.toLocaleLowerCase('tr').replace(/\(.*?\)/g,'').replace(/[çğıöşüâîû]/g,c=>'cgiosuaiu'['çğıöşüâîû'.indexOf(c)]).replace(/[^a-z0-9]+/g,' ').trim();
-const accepts=(w,v)=>w.tr.some(t=>[t,...t.split(/[\/,;]/)].some(x=>norm(x)===v));
+const accepts=(w,v)=>meanings(w).some(t=>[t,...t.split(/[\/,;]/)].some(x=>norm(x)===v));
 const $=id=>document.getElementById(id);
 // dir: 1 slides in from the right, -1 from the left, 0 redraws in place
 let dir=0,goBack=null,origin=null;
@@ -88,12 +92,14 @@ const head=w=>`${bar()}<div class="card"><span class="tag">${esc(nm(w.g))}</span
 function options(list,isRight,onPick){
   shuffle(list).forEach(o=>{const b=document.createElement('button');b.className='opt';b.textContent=o;b.onclick=()=>onPick(isRight(o),o);$('opts').append(b)});
 }
+// wrong choices should look like the right one (length, shared words), so it cannot be guessed by shape
 function wrongOnes(w,get,pool){
-  const mine=get(w);
-  return [...new Set(shuffle(pool).map(get))].filter(x=>x!==mine&&!w.tr.includes(x)).slice(0,3);
+  const mine=get(w),not=new Set([mine,...meanings(w)]),words=x=>x.split(/\s+/),m=words(mine);
+  const score=x=>{const y=words(x);return Math.abs(y.length-m.length)*3+Math.abs(x.length-mine.length)/6-(y.some(t=>t.length>3&&m.includes(t))?2:0)+Math.random()*2};
+  const list=[...new Set(shuffle(pool).slice(0,400).map(get))].filter(x=>!not.has(x));
+  return list.map(x=>[score(x),x]).sort((a,b)=>a[0]-b[0]).slice(0,3).map(a=>a[1]);
 }
-
-const knowBtn=()=>`<button class="btn plain" id="know">${L('I know this, never ask again','Biliyorum, bir daha sorma')}</button>`;
+const knowBtn=(label=L('I know this, never ask again','Biliyorum, bir daha sorma'))=>`<button class="btn plain" id="know">${label}</button>`;
 function markKnown(w){
   const i=Q.indexOf(w),counted=i<0; // not in the queue: it was just answered correctly
   if(i>-1){Q.splice(i,1);total--}
@@ -108,8 +114,8 @@ function ask(){
   if(!Q.length){keep();return end()}
   const w=Q[0],typing=S.p[w.id]&&S.p[w.id].lv>0&&w.tr[0].length<=28;
   page(head(w)+(typing
-   ?`<form id="f"><input type="text" id="a" placeholder="Türkçesini yaz" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="tr"><button class="btn">${L('Check','Kontrol et')}</button></form><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>`
-   :`<div id="opts"></div><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>`)+knowBtn()+(undo?`<button class="btn plain" id="undo">${L('Undo','Geri al')}: ${esc(undo.w.en)}</button>`:''),origin);
+   ?`<form id="f"><input type="text" id="a" placeholder="${L('Type it in Turkish','Türkçesini yaz')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="tr"><button class="btn">${L('Check','Kontrol et')}</button></form>`
+   :`<div id="opts"></div>`)+`<div class="two"><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>${knowBtn(L('Never ask again','Bir daha sorma'))}</div>`+(undo?`<button class="btn plain" id="undo">${L('Undo','Geri al')}: ${esc(undo.w.en)}</button>`:''),origin);
   $('quit').onclick=back;$('know').onclick=()=>markKnown(w);
   if(undo)$('undo').onclick=unmark;
   if(typing){
@@ -144,7 +150,7 @@ function answer(w,ok,picked,typed){
   if(ok)S.days[t]=(S.days[t]||0)+1;save();
   Q.shift();w.retry=!ok;if(ok){done++;right++}else Q.splice(Math.min(4,Q.length),0,w);
   keep();dir=0;
-  page(head(w)+`<div class="card pop ${ok?'ok':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
+  page(head(w)+`<div class="card pop ${ok?'ok':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${meanings(w).length>w.tr.length?`<p class="soft">${L('Also','Ayrıca')}: ${esc(meanings(w).filter(x=>!w.tr.includes(x)).join(' / '))}</p>`:''}${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
   <button class="btn" id="next">${L('Continue','Devam')}</button>${!ok&&typed?`<button class="btn plain" id="was">${L('My answer was right','Cevabım doğruydu')}</button>`:''}${knowBtn()}`,origin);
   $('know').onclick=()=>markKnown(w);
   $('quit').onclick=back;$('next').onclick=ask;
@@ -190,7 +196,11 @@ function progress(){
   $('goal').onchange=e=>{S.goal=+e.target.value;save()};
   $('lang').onchange=e=>{S.lang=e.target.value;save();dir=0;progress()};
   $('skip').onchange=e=>{S.skip=e.target.value==='1';save()};
-  $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='terimce-backup.json';a.click()};
+  $('exp').onclick=async()=>{
+    const f=new File([JSON.stringify(S)],'terimce-backup.json',{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
+    const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
+  };
   $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,basics:true,known:{},...d};save();home()}catch(x){alert(L('That file is not a Terimce backup.','Bu dosya bir Terimce yedeği değil.'))}};
 }
 
