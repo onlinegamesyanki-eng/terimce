@@ -37,6 +37,16 @@ input:focus{outline:3px solid var(--main);border-color:transparent}
 .ex{border-left:5px solid var(--sun);padding-left:12px;margin-top:14px}.ex mark{background:#fff0c2;color:inherit;border-radius:4px}
 html.dark{color-scheme:dark;--bg:#1c1b2b;--card:#27263a;--ink:#f1ecf7;--soft:#b4abc6;--line:#3d3a58;--okbg:#153a31;--nobg:#47222e}
 .dark .tag{background:#46295a;color:#f5c9ec}.dark .ex mark{background:#5d4a17}
+html{overflow-x:hidden}button,label{touch-action:manipulation}
+.opt{transition:transform .08s}.opt:active:not(:disabled){transform:scale(.97)}
+.card{position:relative}.say{position:absolute;top:14px;right:14px;background:none;border:2px solid var(--line);border-radius:12px;padding:5px 11px;cursor:pointer}
+@keyframes in{from{opacity:0;transform:translateX(36px)}}@keyframes from-left{from{opacity:0;transform:translateX(-36px)}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}@keyframes pop{from{opacity:0;transform:scale(.94)}}@keyframes grow{from{width:var(--from)}}
+main.in{animation:in .24s ease-out}main.from-left{animation:from-left .24s ease-out}
+main.in .opt,main.from-left .opt{animation:rise .28s ease-out backwards}
+.opt:nth-child(2){animation-delay:.03s!important}.opt:nth-child(3){animation-delay:.06s!important}.opt:nth-child(4){animation-delay:.09s!important}.opt:nth-child(n+5){animation-delay:.12s!important}
+.pop{animation:pop .22s ease-out}.bar i{animation:grow .35s ease-out}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 label.file{text-align:center}label.file input{display:none}
 h2{font-size:21px}.top{display:flex;gap:12px;align-items:center}.top .x{font-size:36px}
 .alt{background:var(--main);box-shadow:0 4px 0 #561d4a}button:disabled.btn{opacity:.45}.opt:disabled{color:var(--ink)}

@@ -17,11 +17,18 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(
 const norm=s=>s.toLocaleLowerCase('tr').replace(/\(.*?\)/g,'').replace(/[çğıöşüâîû]/g,c=>'cgiosuaiu'['çğıöşüâîû'.indexOf(c)]).replace(/[^a-z0-9]+/g,' ').trim();
 const accepts=(w,v)=>w.tr.some(t=>[t,...t.split(/[\/,;]/)].some(x=>norm(x)===v));
 const $=id=>document.getElementById(id);
-const page=h=>{app.innerHTML=h;scrollTo(0,0)};
+// dir: 1 slides in from the right, -1 from the left, 0 redraws in place
+let dir=0,goBack=null,origin=null;
+const page=(h,back=null)=>{
+  app.innerHTML=h;goBack=back;app.style.cssText='';app.className='';
+  if(dir){void app.offsetWidth;app.className=dir>0?'in':'from-left';scrollTo(0,0)}
+  dir=1;
+};
+const back=()=>{if(goBack){dir=-1;goBack()}};
 const due=()=>Object.keys(S.p).filter(i=>S.p[i].due<=day()&&BY.has(i)).sort((a,b)=>S.p[a].due-S.p[b].due).map(i=>BY.get(i));
 const hard=()=>Object.keys(S.p).filter(i=>S.p[i].miss&&S.p[i].lv<4&&BY.has(i)).sort((a,b)=>S.p[b].miss-S.p[a].miss).map(i=>BY.get(i));
 const title=name=>`<div class="top"><button class="x" id="back" aria-label="${L('Back','Geri')}">‹</button><h2>${esc(name)}</h2></div>`;
-const wireBack=f=>$('back').onclick=f;
+const wireBack=()=>$('back').onclick=back;
 
 function streak(){let d=day(),n=0;if(!S.days[d])d--;while(S.days[d]){n++;d--}return n}
 
@@ -32,35 +39,46 @@ function home(){
   <div class="card hero"><div class="ring" style="background:conic-gradient(var(--sun) ${pct}%,#ffffff40 0)"><b>${today}</b></div>
    <div><h2>${L("Today's goal",'Günlük hedef')}</h2><small>${today>=S.goal?L('Goal reached. Well done.','Hedefe ulaştın. Tebrikler.'):L((S.goal-today)+' correct answers to go',(S.goal-today)+' doğru cevap kaldı')}</small></div></div>
   <div class="stats"><div class="card"><b>${streak()}</b><small>${L('day streak','gün seri')}</small></div><div class="card"><b>${D}</b><small>${L('to review','tekrar')}</small></div><div class="card"><b>${learned}</b><small>${L('learned','öğrenilen')}</small></div></div>
-  <button class="btn" id="pk">${L("Choose today's pack",'Bugünün paketini seç')}</button>
+  ${S.ses?`<button class="btn" id="res">${L('Continue session','Çalışmaya devam et')} (${S.ses.done}/${S.ses.total})</button>`:''}
+  <button class="btn ${S.ses?'plain':''}" id="pk">${L("Choose today's pack",'Bugünün paketini seç')}</button>
   <button class="btn alt" id="rv" ${D?'':'disabled'}>${L('Review','Tekrar et')} (${Math.min(D,S.goal)})</button>
   <div class="two"><button class="btn plain" id="fill">${L('Fill the blank','Boşluk doldur')}</button><button class="btn plain" id="hd" ${H?'':'disabled'}>${L('Hard words','Zor kelimeler')} (${H})</button></div>
   <button class="btn plain" id="pr">${L('Progress and settings','İlerleme ve ayarlar')}</button>`);
+  if(S.ses)$('res').onclick=resume;
   $('pk').onclick=topics;
-  $('rv').onclick=()=>start(due().slice(0,S.goal),'review');
-  $('hd').onclick=()=>start(hard().slice(0,SIZE),'hard');
+  $('rv').onclick=()=>{origin=home;start(due().slice(0,S.goal),'review')};
+  $('hd').onclick=()=>{origin=home;start(hard().slice(0,SIZE),'hard')};
   $('fill').onclick=fill;$('pr').onclick=progress;
 }
 
 const seenIn=L=>L.filter(w=>S.p[w.id]).length;
 function topics(){
-  page(title(L('Choose a topic','Konu seç'))+T.map((t,i)=>{const n=seenIn(t.words);return `<button class="opt" data-i="${i}">${esc(nm(t.name))}<small>${t.words.length} ${L('words','kelime')} · ${n} ${L('studied','çalışıldı')}</small><span class="meter"><i style="width:${n/t.words.length*100}%"></i></span></button>`}).join(''));
-  wireBack(home);app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>packs(T[b.dataset.i]));
+  page(title(L('Choose a topic','Konu seç'))+T.map((t,i)=>{const n=seenIn(t.words);return `<button class="opt" data-i="${i}">${esc(nm(t.name))}<small>${t.words.length} ${L('words','kelime')} · ${n} ${L('studied','çalışıldı')}</small><span class="meter"><i style="width:${n/t.words.length*100}%"></i></span></button>`}).join(''),home);
+  wireBack();app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>packs(T[b.dataset.i]));
   const x=T.findIndex(t=>t.name==='Military');app.querySelector(`[data-i="${x}"]`).insertAdjacentHTML('beforebegin',`<p class="soft row">${L('Extra: large topics for later','Ek: sonraya bırakılabilecek büyük konular')}</p>`);
 }
 function packs(t){
   const n=Math.ceil(t.words.length/SIZE);
-  page(title(nm(t.name))+`<p class="soft">${L('Pick a pack. Each has up to 50 words.','Bir paket seç. Her pakette en fazla 50 kelime var.')}</p><div class="grid">`+Array.from({length:n},(_,i)=>{const part=t.words.slice(i*SIZE,(i+1)*SIZE),s=seenIn(part);return `<button class="opt ${s===part.length?'ok':''}" data-i="${i}">${L('Pack','Paket')} ${i+1}<small>${s}/${part.length}</small></button>`}).join('')+'</div>');
-  wireBack(topics);app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;start(t.words.slice(i*SIZE,(i+1)*SIZE),'pack')});
+  page(title(nm(t.name))+`<p class="soft">${L('Pick a pack. Each has up to 50 words.','Bir paket seç. Her pakette en fazla 50 kelime var.')}</p><div class="grid">`+Array.from({length:n},(_,i)=>{const part=t.words.slice(i*SIZE,(i+1)*SIZE),s=seenIn(part);return `<button class="opt ${s===part.length?'ok':''}" data-i="${i}">${L('Pack','Paket')} ${i+1}<small>${s}/${part.length}</small></button>`}).join('')+'</div>',topics);
+  wireBack();app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;origin=()=>packs(t);start(t.words.slice(i*SIZE,(i+1)*SIZE),'pack')});
 }
 
 let Q=[],total=0,done=0,right=0;
 function start(list,mode){
   // a pack asks only new or due words; once everything is scheduled it becomes free practice
   if(mode==='pack'){const open=list.filter(w=>!S.p[w.id]||S.p[w.id].due<=day());if(open.length)list=open}
-  list.forEach(w=>w.retry=false);Q=shuffle(list);total=Q.length;done=right=0;ask()}
-const bar=()=>`<div class="bar"><button class="x" id="quit" aria-label="${L('Close','Kapat')}">×</button><div><i style="width:${done/total*100}%"></i></div><small>${done}/${total}</small></div>`;
-const head=w=>`${bar()}<div class="card"><span class="tag">${esc(nm(w.g))}</span><div class="word ${w.en.length>30?'long':''}">${esc(w.en)}</div>${w.def?`<p class="soft">${esc(w.def)}</p>`:''}</div>`;
+  list.forEach(w=>w.retry=false);Q=shuffle(list);total=Q.length;done=right=0;keep();ask()}
+// the running session is stored so that leaving or closing the app does not lose it
+function keep(){
+  if(Q.length)S.ses={ids:Q.map(w=>w.id),retry:Q.filter(w=>w.retry).map(w=>w.id),total,done,right};else delete S.ses;
+  save();
+}
+function resume(){
+  const o=S.ses;Q=o.ids.map(i=>BY.get(i)).filter(Boolean);Q.forEach(w=>w.retry=o.retry.includes(w.id));
+  total=o.total;done=o.done;right=o.right;origin=home;ask();
+}
+const bar=()=>`<div class="bar"><button class="x" id="quit" aria-label="${L('Close','Kapat')}">×</button><div><i style="width:${done/total*100}%;--from:${Math.max(0,done-1)/total*100}%"></i></div><small>${done}/${total}</small></div>`;
+const head=w=>`${bar()}<div class="card"><span class="tag">${esc(nm(w.g))}</span><div class="word ${w.en.length>30?'long':''}">${esc(w.en)}</div><button class="say" data-say="${esc(w.en)}" aria-label="${L('Listen','Dinle')}">🔊</button>${w.def?`<p class="soft">${esc(w.def)}</p>`:''}</div>`;
 
 function options(list,isRight,onPick){
   shuffle(list).forEach(o=>{const b=document.createElement('button');b.className='opt';b.textContent=o;b.onclick=()=>onPick(isRight(o),o);$('opts').append(b)});
@@ -75,8 +93,8 @@ function ask(){
   const w=Q[0],typing=S.p[w.id]&&S.p[w.id].lv>0&&w.tr[0].length<=28;
   page(head(w)+(typing
    ?`<form id="f"><input type="text" id="a" placeholder="Türkçesini yaz" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="tr"><button class="btn">${L('Check','Kontrol et')}</button></form><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>`
-   :`<div id="opts"></div><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>`));
-  $('quit').onclick=home;
+   :`<div id="opts"></div><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>`),origin);
+  $('quit').onclick=back;
   if(typing){
     $('f').onsubmit=e=>{e.preventDefault();const v=norm($('a').value);if(v)answer(w,accepts(w,v),$('a').value,true)};
     $('idk').onclick=()=>answer(w,false);$('a').focus();
@@ -107,26 +125,27 @@ function answer(w,ok,picked,typed){
   if(!(ok&&firstTry&&before.n&&before.due>t))set(ok);
   if(ok)S.days[t]=(S.days[t]||0)+1;save();
   Q.shift();w.retry=!ok;if(ok){done++;right++}else Q.splice(Math.min(4,Q.length),0,w);
-  page(head(w)+`<div class="card ${ok?'ok':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
-  <button class="btn" id="next">${L('Continue','Devam')}</button>${!ok&&typed?`<button class="btn plain" id="was">${L('My answer was right','Cevabım doğruydu')}</button>`:''}`);
-  $('quit').onclick=home;$('next').onclick=ask;
-  if($('was'))$('was').onclick=()=>{const i=Q.indexOf(w);if(i>-1)Q.splice(i,1);w.retry=false;set(true);S.days[t]=(S.days[t]||0)+1;save();done++;right++;ask()};
+  keep();dir=0;
+  page(head(w)+`<div class="card pop ${ok?'ok':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
+  <button class="btn" id="next">${L('Continue','Devam')}</button>${!ok&&typed?`<button class="btn plain" id="was">${L('My answer was right','Cevabım doğruydu')}</button>`:''}`,origin);
+  $('quit').onclick=back;$('next').onclick=ask;
+  if($('was'))$('was').onclick=()=>{const i=Q.indexOf(w);if(i>-1)Q.splice(i,1);w.retry=false;set(true);S.days[t]=(S.days[t]||0)+1;save();done++;right++;keep();ask()};
 }
 
 function end(){
-  page(`<div class="card hero"><div><h2>${L('Session complete','Çalışma tamamlandı')}</h2><small>${L(right+' words answered correctly',right+' kelime doğru cevaplandı')}</small></div></div><button class="btn" id="h">${L('Back home','Ana sayfa')}</button>`);
-  $('h').onclick=home;
+  page(`<div class="card hero"><div><h2>${L('Session complete','Çalışma tamamlandı')}</h2><small>${L(right+' words answered correctly',right+' kelime doğru cevaplandı')}</small></div></div><button class="btn" id="h">${L('Back home','Ana sayfa')}</button>`,home);
+  $('h').onclick=back;
 }
 
 function fill(){
   const all=W.filter(w=>w.ex),known=all.filter(w=>S.p[w.id]);
-  Q=shuffle(known.length>=8?known:all).slice(0,10);total=Q.length;done=right=0;blank();
+  Q=shuffle(known.length>=8?known:all).slice(0,10);total=Q.length;done=right=0;origin=home;blank();
 }
 function blank(){
   if(!Q.length)return end();
   const w=Q.shift(),[en,tr]=w.ex[Math.random()*w.ex.length|0],i=en.toLowerCase().indexOf(w.en.toLowerCase());
-  page(`${bar()}<div class="card"><span class="tag">${L('Fill the blank','Boşluk doldur')}</span><p class="sent">${esc(en.slice(0,i))}<span class="gap"></span>${esc(en.slice(i+w.en.length))}</p><p class="soft">${esc(tr)}</p></div><div id="opts"></div>`);
-  $('quit').onclick=home;
+  page(`${bar()}<div class="card"><span class="tag">${L('Fill the blank','Boşluk doldur')}</span><p class="sent">${esc(en.slice(0,i))}<span class="gap"></span>${esc(en.slice(i+w.en.length))}</p><p class="soft">${esc(tr)}</p></div><div id="opts"></div>`,origin);
+  $('quit').onclick=back;
   options([w.en,...wrongOnes(w,x=>x.en,W.filter(x=>x.ex))],o=>o===w.en,(ok,o)=>{
     done++;if(ok)right++;
     app.querySelectorAll('.opt').forEach(b=>{b.disabled=true;if(b.textContent===w.en)b.classList.add('ok');else if(b.textContent===o)b.classList.add('no')});
@@ -141,14 +160,44 @@ function progress(){
   <div class="card"><b>${L('Daily goal and review limit','Günlük hedef ve tekrar sınırı')}</b><select id="goal">${[100,200,300,400,500].map(n=>`<option ${n===S.goal?'selected':''}>${n}</option>`).join('')}</select><p class="row">${L('Words you get right the first time','İlk seferde bildiğin kelimeler')}</p><select id="skip"><option value="1" ${S.skip?'selected':''}>${L('Check again after 100 days','100 gün sonra tekrar sor')}</option><option value="0" ${S.skip?'':'selected'}>${L('Review them like other words','Diğer kelimeler gibi tekrar et')}</option></select></div>
   <div class="card"><b>${L('Appearance','Görünüm')}</b><select id="theme"><option value="light">${L('Light','Açık')}</option><option value="dark" ${S.theme==='dark'?'selected':''}>${L('Night mode','Gece modu')}</option></select></div>
   <div class="card"><b>Dil / Language</b><select id="lang"><option value="en" ${S.lang==='tr'?'':'selected'}>English</option><option value="tr" ${S.lang==='tr'?'selected':''}>Türkçe</option></select></div>
-  <button class="btn plain" id="exp">${L('Back up progress','İlerlemeyi yedekle')}</button><label class="btn plain file">${L('Restore backup','Yedeği geri yükle')}<input type="file" id="imp" accept=".json,application/json"></label>`);
-  wireBack(home);
+  <button class="btn plain" id="exp">${L('Back up progress','İlerlemeyi yedekle')}</button><label class="btn plain file">${L('Restore backup','Yedeği geri yükle')}<input type="file" id="imp" accept=".json,application/json"></label>`,home);
+  wireBack();
   $('theme').onchange=e=>{S.theme=e.target.value;save();paint()};
   $('goal').onchange=e=>{S.goal=+e.target.value;save()};
-  $('lang').onchange=e=>{S.lang=e.target.value;save();progress()};
+  $('lang').onchange=e=>{S.lang=e.target.value;save();dir=0;progress()};
   $('skip').onchange=e=>{S.skip=e.target.value==='1';save()};
   $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='terimce-backup.json';a.click()};
   $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,...d};save();home()}catch(x){alert(L('That file is not a Terimce backup.','Bu dosya bir Terimce yedeği değil.'))}};
 }
+
+app.addEventListener('click',e=>{
+  const b=e.target.closest('[data-say]');if(!b||!window.speechSynthesis)return;
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(b.dataset.say);u.lang='en-GB';u.rate=.9;speechSynthesis.speak(u);
+});
+
+// swipe right goes back; swipe left presses Continue. The screen follows the finger.
+let sw=null;
+addEventListener('touchstart',e=>{sw=e.touches.length===1&&!e.target.closest('input,select')?{x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now(),dx:0,on:false}:null},{passive:true});
+addEventListener('touchmove',e=>{
+  if(!sw)return;
+  const dx=e.touches[0].clientX-sw.x,dy=e.touches[0].clientY-sw.y;
+  if(!sw.on){
+    if(Math.abs(dx)<12&&Math.abs(dy)<12)return;
+    if(Math.abs(dx)<Math.abs(dy)*1.5||!(dx>0?goBack:$('next'))){sw=null;return}
+    sw.on=true;app.className='';
+  }
+  e.preventDefault();sw.dx=dx>0?(goBack?dx:0):($('next')?dx:0);
+  app.style.transition='none';app.style.transform=`translateX(${sw.dx}px)`;app.style.opacity=1-Math.min(.5,Math.abs(sw.dx)/600);
+},{passive:false});
+const drop=cancel=>{
+  const s=sw;sw=null;if(!s||!s.on)return;
+  const far=!cancel&&(Math.abs(s.dx)>90||(Math.abs(s.dx)>40&&Date.now()-s.t<250));
+  app.style.transition='transform .18s ease-out,opacity .18s';
+  if(!far){app.style.transform='';app.style.opacity='';return}
+  app.style.transform=`translateX(${s.dx>0?100:-100}%)`;app.style.opacity=0;
+  const scr=goBack,next=$('next');
+  setTimeout(()=>{if(goBack!==scr||$('next')!==next)return;s.dx>0?back():next.click()},170);
+};
+addEventListener('touchend',()=>drop(false));addEventListener('touchcancel',()=>drop(true));
 paint();home();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
