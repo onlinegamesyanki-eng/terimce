@@ -20,10 +20,48 @@ const SAME=new Map();
 W.forEach(w=>{const k=w.en.toLowerCase();SAME.set(k,[...new Set([...(SAME.get(k)||[]),...w.tr])])});
 const meanings=w=>SAME.get(w.en.toLowerCase());
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const day=(d=new Date())=>Math.floor((d.getTime()-d.getTimezoneOffset()*6e4)/864e5);
+// a new study day starts at 03:00
+const day=(d=new Date())=>Math.floor((d.getTime()-d.getTimezoneOffset()*6e4-3*36e5)/864e5);
+const later=()=>50+Math.floor(Math.random()*51); // learned words return on a random day 50-100 days later
+const solved=id=>{const p=S.p[id];return p?(p.c??(p.lv>0?1:0)):0}; // how many times a word was solved
+const fewest=(list,count=w=>solved(w.id))=>shuffle(list).sort((a,b)=>count(a)-count(b));
+// military: only the key terms are part of the daily packs, unless switched on
+const MK=new Set(window.MILKEY||[]);
+const active=w=>w.g!=='Military'||S.mil||MK.has(w.id);
+// older saves: spread the 100-day words, and check first-sight guesses soon
+if(S.v!==3){
+  const t=day();
+  Object.values(S.p).forEach(p=>{p.c=p.c??(p.lv>0?1:0);if(p.lv===4&&p.due-t>50){if(p.n===1){p.lv=3;p.chk=1;p.due=t+7}else p.due=t+later()}});
+  S.v=3;save();
+}
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const norm=s=>s.toLocaleLowerCase('tr').replace(/\(.*?\)/g,'').replace(/[çğıöşüâîû]/g,c=>'cgiosuaiu'['çğıöşüâîû'.indexOf(c)]).replace(/[^a-z0-9]+/g,' ').trim();
 const accepts=(w,v)=>meanings(w).some(t=>[t,...t.split(/[\/,;]/)].some(x=>norm(x)===v));
+const fold=s=>s.toLocaleLowerCase('tr').replace(/[çğıöşüâîûé]/g,c=>'cgiosuaiue'['çğıöşüâîûé'.indexOf(c)]);
+const variants=t=>[t,...t.split(/[\/,;|]/)].map(x=>x.replace(/\(.*?\)/g,'').trim()).filter(Boolean);
+// letters added, dropped, changed or swapped
+function dist(a,b){
+  let p2=[],p=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])c[j]=Math.min(c[j],p2[j-2]+1)}p2=p;p=c}
+  return p[b.length];
+}
+// a typed answer that is one or two letters off; returns the intended spelling, or nothing
+const REAL={};
+function near(typed,targets,dict){
+  const v=norm(typed),real=REAL[dict]=REAL[dict]||new Set(W.flatMap(w=>variants(dict==='en'?w.en:w.tr.join('|'))).map(norm));
+  if(real.has(v))return; // another real term is not a typo
+  return targets.flatMap(variants).find(x=>{const y=norm(x),max=y.length>=8?2:y.length>=4?1:0;return max&&dist(v,y)<=max});
+}
+// the right spelling with the letters you missed hidden
+function hint(typed,right){
+  const a=fold(typed.trim()),b=fold(right);let i=0,j=0;
+  while(i<b.length&&a[i]===b[i])i++;
+  while(j<b.length-i&&j<a.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;
+  if(i+j>=b.length)i=Math.max(0,b.length-j-1);
+  return right.slice(0,i)+right.slice(i,right.length-j).replace(/\S/g,'•')+right.slice(right.length-j);
+}
+const spellBox=(text)=>{let n=$('near');if(!n){$('f').insertAdjacentHTML('beforebegin','<div class="card near" id="near" role="status"></div>');n=$('near')}n.innerHTML=text};
+const spellHint=(typed,right)=>spellBox(`<b>${L('Almost! Check the spelling.','Neredeyse! Yazımı kontrol et.')}</b><p class="hint">${esc(hint(typed,right))}</p>`);
 const $=id=>document.getElementById(id);
 // dir: 1 slides in from the right, -1 from the left, 0 redraws in place
 let dir=0,goBack=null,origin=null;
@@ -42,33 +80,65 @@ function streak(){let d=day(),n=0;if(!S.days[d])d--;while(S.days[d]){n++;d--}ret
 
 function home(){
   const today=S.days[day()]||0,pct=Math.min(100,today/S.goal*100),D=due().length,H=hard().length;
-  const learned=Object.values(S.p).filter(p=>p.lv>=3).length;
+  const learned=Object.values(S.p).filter(p=>p.lv>=3&&!p.chk).length;
   page(`<h1>Terim<span>ce</span></h1><p class="soft">${L('Foreign affairs terms','Dışişleri terimleri')}</p>
   <div class="card hero"><div class="ring" style="background:conic-gradient(var(--sun) ${pct}%,#ffffff40 0)"><b>${today}</b></div>
    <div><h2>${L("Today's goal",'Günlük hedef')}</h2><small>${today>=S.goal?L('Goal reached. Well done.','Hedefe ulaştın. Tebrikler.'):L((S.goal-today)+' correct answers to go',(S.goal-today)+' doğru cevap kaldı')}</small></div></div>
   <div class="stats"><div class="card"><b>${streak()}</b><small>${L('day streak','gün seri')}</small></div><div class="card"><b>${D}</b><small>${L('to review','tekrar')}</small></div><div class="card"><b>${learned}</b><small>${L('learned','öğrenilen')}</small></div></div>
   ${S.ses?`<button class="btn" id="res">${L('Continue session','Çalışmaya devam et')} (${S.ses.done}/${S.ses.total})</button>`:''}
-  <button class="btn ${S.ses?'plain':''}" id="pk">${L("Choose today's pack",'Bugünün paketini seç')}</button>
+  <button class="btn ${S.ses?'plain':''}" id="pk">${L("Today's packs",'Bugünün paketleri')}</button>
   <button class="btn alt" id="rv" ${D?'':'disabled'}>${L('Review','Tekrar et')} (${Math.min(D,S.goal)})</button>
   <div class="two"><button class="btn plain" id="fill">${L('Fill the blank','Boşluk doldur')}</button><button class="btn plain" id="hd" ${H?'':'disabled'}>${L('Hard words','Zor kelimeler')} (${H})</button></div>
   <button class="btn plain" id="pr">${L('Progress and settings','İlerleme ve ayarlar')}</button>`);
   if(S.ses)$('res').onclick=resume;
-  $('pk').onclick=topics;
+  $('pk').onclick=daily;
   $('rv').onclick=()=>{origin=home;start(due().slice(0,S.goal),'review')};
   $('hd').onclick=()=>{origin=home;start(hard().slice(0,SIZE),'hard')};
   $('fill').onclick=fill;$('pr').onclick=progress;
 }
 
-const seenIn=L=>L.filter(w=>S.p[w.id]).length;
+const seenIn=L=>L.filter(w=>solved(w.id)).length;
+// today's packs: unsolved words only, one topic per pack, topics rotate every day
+const CORE=['International Relations','General Legal','International Organisations','Law of the Sea','Criminal Law','Migration','Environment','Economy & Finance','Law Enforcement & Borders','Population & Citizenship','Judicial Institutions'];
+const SIDE=['Public Institutions','Cultural Heritage','G-20','Military','Country Names','Capitals','Music & Performing Arts','Copyright'];
+function makePacks(n,used){
+  const pool=name=>{const t=T.find(x=>x.name===name)||{words:[]};
+    const open=t.words.filter(w=>show(w)&&active(w)&&!solved(w.id)&&!used.has(w.id));
+    return {t:name,open:[...open.filter(w=>S.p[w.id]),...open.filter(w=>!S.p[w.id])]}}; // tried but unsolved first
+  const starter=T[0].words.filter(w=>show(w)&&!solved(w.id)&&!used.has(w.id)),out=[];
+  if(starter.length)out.push({t:T[0].name,ids:starter.slice(0,SIZE).map(w=>w.id)});
+  // mostly exam topics, one side topic a day; topics rotate, and either group fills in when the other runs out
+  const core=CORE.map(pool),side=SIDE.map(pool),at={core:day()*4,side:day()};
+  const take=(list,key)=>{for(let k=0;k<list.length;k++){const p=list[at[key]++%list.length];if(p.open.length){out.push({t:p.t,ids:p.open.splice(0,SIZE).map(w=>w.id)});return true}}return false};
+  let sided=false;
+  while(out.length<n){
+    if(!sided&&out.length===n-1){sided=true;if(take(side,'side'))continue}
+    if(!take(core,'core')&&!take(side,'side'))break;
+  }
+  return out;
+}
+function daily(){
+  const n=Math.max(2,Math.round(S.goal/SIZE));
+  if(!S.daily||S.daily.d!==day()){S.daily={d:day(),packs:makePacks(n,new Set())};save()}
+  const P=S.daily.packs.map(p=>({...p,words:p.ids.map(i=>BY.get(i)).filter(w=>w&&show(w))}));
+  const all=P.every(p=>p.words.every(w=>solved(w.id)));
+  page(title(L("Today's packs",'Bugünün paketleri'))+`<p class="soft">${L('New packs every night at 03:00.','Paketler her gece 03.00’te yenilenir.')}</p>`+P.map((p,i)=>{const k=seenIn(p.words),m=p.words.length;return `<button class="opt ${k===m?'ok':''}" data-i="${i}">${k===m?'✓ ':''}${esc(nm(p.t))}<small>${k} ${L('solved','çözüldü')} · ${m-k} ${L('unsolved','çözülmedi')}</small><span class="meter"><i style="width:${k/(m||1)*100}%"></i></span></button>`}).join('')+
+  (all?`<button class="btn" id="more">${L('More packs','Daha fazla paket')}</button>`:'')+`<button class="btn plain" id="all">${L('Browse all topics','Tüm konulara bak')}</button>`,home);
+  wireBack();
+  app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const p=P[b.dataset.i],open=p.words.filter(w=>!solved(w.id));origin=daily;start(open.length?open:p.words,'today')});
+  $('all').onclick=topics;
+  if(all)$('more').onclick=()=>{S.daily.packs.push(...makePacks(n,new Set(S.daily.packs.flatMap(p=>p.ids))));save();dir=0;daily()};
+}
 function topics(){
-  page(title(L('Choose a topic','Konu seç'))+T.map((t,i)=>{const open=t.words.filter(show),n=seenIn(open);return `<button class="opt" data-i="${i}">${esc(nm(t.name))}<small>${open.length} ${L('words','kelime')} · ${n} ${L('studied','çalışıldı')}</small><span class="meter"><i style="width:${n/(open.length||1)*100}%"></i></span></button>`}).join(''),home);
+  page(title(L('Choose a topic','Konu seç'))+T.map((t,i)=>{const open=t.words.filter(show),n=seenIn(open);return `<button class="opt" data-i="${i}">${esc(nm(t.name))}<small>${open.length} ${L('words','kelime')} · ${n} ${L('studied','çalışıldı')}</small><span class="meter"><i style="width:${n/(open.length||1)*100}%"></i></span></button>`}).join(''),daily);
   wireBack();app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>packs(T[b.dataset.i]));
   const x=T.findIndex(t=>t.name==='Military');app.querySelector(`[data-i="${x}"]`).insertAdjacentHTML('beforebegin',`<p class="soft row">${L('Extra: large topics for later','Ek: sonraya bırakılabilecek büyük konular')}</p>`);
 }
 function packs(t){
-  const n=Math.ceil(t.words.length/SIZE);
-  page(title(nm(t.name))+`<p class="soft">${L('Pick a pack. Each has up to 50 words.','Bir paket seç. Her pakette en fazla 50 kelime var.')}</p><div class="grid">`+Array.from({length:n},(_,i)=>{const all=t.words.slice(i*SIZE,(i+1)*SIZE),part=all.filter(show),s=seenIn(part);return `<button class="opt ${s===part.length?'ok':''}" data-i="${i}" ${part.length?'':'disabled'}>${L('Pack','Paket')} ${i+1}<small>${s}/${part.length}${all.some(w=>w.ex)?' · '+L('sentences','cümleli'):''}</small></button>`}).join('')+'</div>',topics);
-  wireBack();app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;origin=()=>packs(t);start(t.words.slice(i*SIZE,(i+1)*SIZE).filter(show),'pack')});
+  const words=t.name==='Military'?[...t.words.filter(w=>MK.has(w.id)),...t.words.filter(w=>!MK.has(w.id))]:t.words;
+  const n=Math.ceil(words.length/SIZE);
+  page(title(nm(t.name))+`<p class="soft">${L('Pick a pack. Each has up to 50 words.','Bir paket seç. Her pakette en fazla 50 kelime var.')}</p><div class="grid">`+Array.from({length:n},(_,i)=>{const all=words.slice(i*SIZE,(i+1)*SIZE),part=all.filter(show),s=seenIn(part);return `<button class="opt ${s===part.length?'ok':''}" data-i="${i}" ${part.length?'':'disabled'}>${L('Pack','Paket')} ${i+1}<small>${s}/${part.length}${all.some(w=>w.ex)?' · '+L('sentences','cümleli'):''}</small></button>`}).join('')+'</div>',topics);
+  wireBack();app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;origin=()=>packs(t);start(words.slice(i*SIZE,(i+1)*SIZE).filter(show),'pack')});
 }
 
 let Q=[],total=0,done=0,right=0;
@@ -76,7 +146,7 @@ function start(list,mode){
   undo=null;
   // a pack asks only new or due words; once everything is scheduled it becomes free practice
   if(mode==='pack'){const open=list.filter(w=>!S.p[w.id]||S.p[w.id].due<=day());if(open.length)list=open}
-  list.forEach(w=>w.retry=false);Q=shuffle(list);total=Q.length;done=right=0;keep();ask()}
+  list.forEach(w=>w.retry=false);Q=fewest(list);total=Q.length;done=right=0;keep();ask()}
 // the running session is stored so that leaving or closing the app does not lose it
 function keep(){
   if(Q.length)S.ses={ids:Q.map(w=>w.id),retry:Q.filter(w=>w.retry).map(w=>w.id),total,done,right};else delete S.ses;
@@ -87,7 +157,7 @@ function resume(){
   total=o.total-(o.ids.length-Q.length);done=o.done;right=o.right;origin=home;ask();
 }
 const bar=()=>`<div class="bar"><button class="x" id="quit" aria-label="${L('Close','Kapat')}">×</button><div><i style="width:${done/total*100}%;--from:${Math.max(0,done-1)/total*100}%"></i></div><small>${done}/${total}</small></div>`;
-const head=w=>`${bar()}<div class="card"><span class="tag">${esc(nm(w.g))}</span><div class="word ${w.en.length>30?'long':''}">${esc(w.en)}</div><button class="say" data-say="${esc(w.en)}" aria-label="${L('Listen','Dinle')}">🔊</button>${w.def?`<p class="soft">${esc(w.def)}</p>`:''}</div>`;
+const head=w=>`${bar()}<div class="card"><span class="tag">${esc(nm(w.g))}</span> <span class="tag count">${solved(w.id)?L(`solved ${solved(w.id)}×`,`${solved(w.id)} kez çözüldü`):L('new','yeni')}</span><div class="word ${w.en.length>30?'long':''}">${esc(w.en)}</div><button class="say" data-say="${esc(w.en)}" aria-label="${L('Listen','Dinle')}">🔊</button>${w.def?`<p class="soft">${esc(w.def)}</p>`:''}</div>`;
 
 function options(list,isRight,onPick){
   shuffle(list).forEach(o=>{const b=document.createElement('button');b.className='opt';b.textContent=o;b.onclick=()=>onPick(isRight(o),o);$('opts').append(b)});
@@ -113,13 +183,20 @@ function unmark(){
 function ask(){
   if(!Q.length){keep();return end()}
   const w=Q[0],typing=S.p[w.id]&&S.p[w.id].lv>0&&w.tr[0].length<=28;
+  let tries=0;
   page(head(w)+(typing
    ?`<form id="f"><input type="text" id="a" placeholder="${L('Type it in Turkish','Türkçesini yaz')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="tr"><button class="btn">${L('Check','Kontrol et')}</button></form>`
    :`<div id="opts"></div>`)+`<div class="two"><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button>${knowBtn(L('Never ask again','Bir daha sorma'))}</div>`+(undo?`<button class="btn plain" id="undo">${L('Undo','Geri al')}: ${esc(undo.w.en)}</button>`:''),origin);
   $('quit').onclick=back;$('know').onclick=()=>markKnown(w);
   if(undo)$('undo').onclick=unmark;
   if(typing){
-    $('f').onsubmit=e=>{e.preventDefault();const v=norm($('a').value);if(v)answer(w,accepts(w,v),$('a').value,true)};
+    $('f').onsubmit=e=>{
+      e.preventDefault();const raw=$('a').value,v=norm(raw);if(!v)return;
+      if(accepts(w,v))return answer(w,true,raw,true);
+      const close=near(raw,meanings(w),'tr');
+      if(close&&!tries++){spellHint(raw,close);$('a').focus();return}
+      answer(w,false,raw,true,close);
+    };
     $('idk').onclick=()=>answer(w,false);$('a').focus();
   }else{
     const pool=T.find(t=>t.name===w.g).words;
@@ -134,24 +211,31 @@ function sentence(w,n){
   return `<div class="card"><b>${L('In a sentence','Örnek cümle')}</b><div class="ex"><p>${esc(en.slice(0,i))}<mark>${esc(en.slice(i,i+w.en.length))}</mark>${esc(en.slice(i+w.en.length))}</p><p class="soft">${esc(tr)}</p></div></div>`;
 }
 
-function answer(w,ok,picked,typed){
+function answer(w,ok,picked,typed,close){
   undo=null;
-  const t=day(),before=S.p[w.id]?{...S.p[w.id]}:{lv:0,n:0,miss:0};
+  const t=day(),before=S.p[w.id]?{...S.p[w.id],c:solved(w.id)}:{lv:0,n:0,miss:0,c:0};
   const firstTry=!w.retry;
   const set=good=>{
-    // a retry in the same session only clears the card; it stays due tomorrow
-    const lv=good?(firstTry?Math.min(4,before.lv+1):before.lv):0;
-    // fast first pass: right at first sight means no reviews for 100 days
-    const known=good&&S.skip&&before.n===0&&firstTry;
-    S.p[w.id]={lv:known?4:lv,due:t+(known?100:GAPS[lv]),n:before.n+1,miss:(before.miss||0)+(good?0:1)};
+    let lv=0,due=t+1,chk=0;
+    if(good){
+      if(S.skip&&before.n===0&&firstTry){lv=3;chk=1;due=t+7} // may be a lucky guess: confirm by typing in a week
+      else{lv=before.chk&&firstTry?4:firstTry?Math.min(4,before.lv+1):before.lv;due=t+(lv===4?later():GAPS[lv])}
+    }
+    S.p[w.id]={lv,due,chk,n:before.n+1,c:before.c+(good?1:0),miss:(before.miss||0)+(good?0:1)};
   };
+  if(close){ // right word, wrong spelling: solved, but it does not move up or down
+    const lv=Math.max(1,before.lv);
+    S.p[w.id]={...before,lv,n:before.n+1,c:before.c+1,due:before.due>t?before.due:t+GAPS[lv]};
+  }
   // practising a word before it is due never pushes it further away
-  if(!(ok&&firstTry&&before.n&&before.due>t))set(ok);
-  if(ok)S.days[t]=(S.days[t]||0)+1;save();
-  Q.shift();w.retry=!ok;if(ok){done++;right++}else Q.splice(Math.min(4,Q.length),0,w);
+  else if(ok&&firstTry&&before.n&&before.due>t)S.p[w.id]={...before,c:before.c+1};
+  else set(ok);
+  const pass=ok||!!close;
+  if(pass)S.days[t]=(S.days[t]||0)+1;save();
+  Q.shift();w.retry=!pass;if(pass){done++;right++}else Q.splice(Math.min(4,Q.length),0,w);
   keep();dir=0;
-  page(head(w)+`<div class="card pop ${ok?'ok':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${meanings(w).length>w.tr.length?`<p class="soft">${L('Also','Ayrıca')}: ${esc(meanings(w).filter(x=>!w.tr.includes(x)).join(' / '))}</p>`:''}${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
-  <button class="btn" id="next">${L('Continue','Devam')}</button>${!ok&&typed?`<button class="btn plain" id="was">${L('My answer was right','Cevabım doğruydu')}</button>`:''}${knowBtn()}`,origin);
+  page(head(w)+`<div class="card pop ${ok?'ok':close?'near':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):close?L('Right word, but misspelled.','Doğru kelime, ama yazımı hatalı.'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${meanings(w).length>w.tr.length?`<p class="soft">${L('Also','Ayrıca')}: ${esc(meanings(w).filter(x=>!w.tr.includes(x)).join(' / '))}</p>`:''}${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
+  <button class="btn" id="next">${L('Continue','Devam')}</button>${!ok&&!close&&typed?`<button class="btn plain" id="was">${L('My answer was right','Cevabım doğruydu')}</button>`:''}${knowBtn()}`,origin);
   $('know').onclick=()=>markKnown(w);
   $('quit').onclick=back;$('next').onclick=ask;
   if($('was'))$('was').onclick=()=>{const i=Q.indexOf(w);if(i>-1)Q.splice(i,1);w.retry=false;set(true);S.days[t]=(S.days[t]||0)+1;save();done++;right++;keep();ask()};
@@ -163,37 +247,58 @@ function end(){
   $('h').onclick=back;
 }
 
+const filled=w=>(S.f||{})[w.id]||0;
 function fill(){
   const all=W.filter(w=>w.ex&&show(w)),known=all.filter(w=>S.p[w.id]);
-  Q=shuffle(known.length>=8?known:all).slice(0,10);total=Q.length;done=right=0;origin=home;blank();
+  Q=fewest(known.length>=8?known:all,filled).slice(0,10);total=Q.length;done=right=0;origin=home;blank();
 }
 function blank(){
   if(!Q.length)return end();
   const w=Q.shift(),[en,tr]=w.ex[Math.random()*w.ex.length|0],i=en.toLowerCase().indexOf(w.en.toLowerCase());
-  page(`${bar()}<div class="card"><span class="tag">${L('Fill the blank','Boşluk doldur')}</span><p class="sent">${esc(en.slice(0,i))}<span class="gap"></span>${esc(en.slice(i+w.en.length))}</p><p class="soft">${esc(tr)}</p></div><div id="opts"></div>`,origin);
+  const word=en.slice(i,i+w.en.length),rest=en.slice(i+w.en.length),end_=(rest.match(/^(es|s)(?![a-z])/i)||[''])[0];
+  const letters=word.replace(/[^a-z]/gi,'').length;
+  page(`${bar()}<div class="card"><span class="tag">${L('Fill the blank','Boşluk doldur')}</span><p class="sent">${esc(en.slice(0,i))}<span class="gap"></span>${esc(rest)}</p><p class="soft">${esc(tr)}</p><p class="row">${L('Starts with','İlk harf')} <b>${esc(word[0])}</b> · ${letters} ${L('letters','harf')}${word.includes(' ')?' · '+word.split(' ').length+' '+L('words','kelime'):''}</p></div>
+  <form id="f"><input type="text" id="a" placeholder="${L('Type the English term','İngilizce terimi yaz')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="en"><button class="btn">${L('Check','Kontrol et')}</button></form>
+  <div id="opts"></div><div class="two" id="help"><button class="btn plain" id="ch">${L('Show choices','Şıkları göster')}</button><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button></div>`,origin);
   $('quit').onclick=back;
-  options([w.en,...wrongOnes(w,x=>x.en,W.filter(x=>x.ex))],o=>o===w.en,(ok,o)=>{
-    done++;if(ok)right++;
-    app.querySelectorAll('.opt').forEach(b=>{b.disabled=true;if(b.textContent===w.en)b.classList.add('ok');else if(b.textContent===o)b.classList.add('no')});
-    app.insertAdjacentHTML('beforeend',`<button class="btn" id="next">${L('Continue','Devam')}</button>`);$('next').onclick=blank;$('next').scrollIntoView({block:'nearest'});
-  });
+  let tries=0;
+  // result: 'ok', 'near' or 'no'
+  const finish=(result,picked)=>{
+    done++;if(result!=='no'){right++;(S.f=S.f||{})[w.id]=filled(w)+1;save()}
+    $('f').remove();$('help').remove();if($('near'))$('near').remove();app.querySelectorAll('.opt').forEach(b=>{b.disabled=true;if(b.textContent===w.en)b.classList.add('ok');else if(b.textContent===picked)b.classList.add('no')});
+    const g=app.querySelector('.gap');g.outerHTML=`<mark>${esc(word)}</mark>`;
+    app.insertAdjacentHTML('beforeend',`<div class="card pop ${result}" role="status"><b>${result==='ok'?L('Correct!','Doğru!'):result==='near'?L('Right word, but misspelled.','Doğru kelime, ama yazımı hatalı.'):L('Not quite.','Olmadı.')}</b><div class="word long">${esc(word+end_)}</div><p class="soft">${esc(w.tr.join(' / '))}</p></div><button class="btn" id="next">${L('Continue','Devam')}</button>`);
+    $('next').onclick=blank;$('next').scrollIntoView({block:'nearest'});
+  };
+  $('f').onsubmit=e=>{
+    e.preventDefault();const raw=$('a').value,v=norm(raw);if(!v)return;
+    if([w.en,word,word+end_].some(x=>norm(x)===v))return finish('ok');
+    const close=near(raw,[word,word+end_],'en');
+    if(close&&!tries++){spellHint(raw,close);$('a').focus();return}
+    finish(close?'near':'no');
+  };
+  $('idk').onclick=()=>finish('no');
+  $('ch').onclick=()=>{$('f').hidden=true;$('ch').disabled=true;options([w.en,...wrongOnes(w,x=>x.en,W.filter(x=>x.ex))],o=>o===w.en,(ok,o)=>finish(ok?'ok':'no',o))};
+  $('a').focus();
 }
 
 function progress(){
   const t=day(),days=Array.from({length:14},(_,i)=>S.days[t-13+i]||0),max=Math.max(S.goal,...days);
   page(title(L('Progress','İlerleme'))+`<div class="card"><b>${L('Correct answers, last 14 days','Son 14 günde doğru cevaplar')}</b><div class="chart">${days.map(v=>`<div><small>${v||''}</small><i style="height:${v/max*100}px"></i></div>`).join('')}</div></div>
-  <div class="card"><b>${L('Words learned by topic','Konulara göre öğrenilen kelimeler')}</b>${T.map(x=>{const n=x.words.filter(w=>(S.p[w.id]||{}).lv>=3).length;return n?`<p class="row">${esc(nm(x.name))} <small>${n}/${x.words.length}</small></p><span class="meter"><i style="width:${n/x.words.length*100}%"></i></span>`:''}).join('')||`<p class="soft">${L('A word counts as learned after three correct reviews.','Bir kelime üç doğru tekrardan sonra öğrenilmiş sayılır.')}</p>`}</div>
-  <div class="card"><b>${L('Daily goal and review limit','Günlük hedef ve tekrar sınırı')}</b><select id="goal">${[100,200,300,400,500].map(n=>`<option ${n===S.goal?'selected':''}>${n}</option>`).join('')}</select><p class="row">${L('Words you get right the first time','İlk seferde bildiğin kelimeler')}</p><select id="skip"><option value="1" ${S.skip?'selected':''}>${L('Check again after 100 days','100 gün sonra tekrar sor')}</option><option value="0" ${S.skip?'':'selected'}>${L('Review them like other words','Diğer kelimeler gibi tekrar et')}</option></select></div>
+  <div class="card"><b>${L('Words learned by topic','Konulara göre öğrenilen kelimeler')}</b>${T.map(x=>{const n=x.words.filter(w=>{const p=S.p[w.id];return p&&p.lv>=3&&!p.chk}).length;return n?`<p class="row">${esc(nm(x.name))} <small>${n}/${x.words.length}</small></p><span class="meter"><i style="width:${n/x.words.length*100}%"></i></span>`:''}).join('')||`<p class="soft">${L('A word counts as learned after three correct reviews.','Bir kelime üç doğru tekrardan sonra öğrenilmiş sayılır.')}</p>`}</div>
+  <div class="card"><b>${L('Daily goal and review limit','Günlük hedef ve tekrar sınırı')}</b><select id="goal">${[100,200,300,400,500].map(n=>`<option ${n===S.goal?'selected':''}>${n}</option>`).join('')}</select><p class="row">${L('Words you get right the first time','İlk seferde bildiğin kelimeler')}</p><select id="skip"><option value="1" ${S.skip?'selected':''}>${L('Confirm after 7 days, then every 50-100 days','7 gün sonra doğrula, sonra 50-100 günde bir')}</option><option value="0" ${S.skip?'':'selected'}>${L('Review them like other words','Diğer kelimeler gibi tekrar et')}</option></select></div>
   <div class="card"><b>${L('Basic words','Basit kelimeler')}</b><select id="basics"><option value="1">${L('Skip them','Atla')} (${BASICS.size})</option><option value="0" ${S.basics?'':'selected'}>${L('Ask them too','Onları da sor')}</option></select><p class="soft row">${L('Terms that look the same in Turkish, and obvious place names.','Türkçesiyle neredeyse aynı yazılan terimler ve bariz yer adları.')}</p>
    <p class="row">${L('Marked "I know this"','"Biliyorum" dediklerin')}: <b>${Object.keys(S.known).length}</b></p>${Object.keys(S.known).length?`<button class="btn plain" id="unknow">${L('Ask them again','Tekrar sor')}</button>`:''}</div>
+  <div class="card"><b>${L('Military terms in daily packs','Günlük paketlerde askeri terimler')}</b><select id="mil"><option value="0">${L('Key terms only','Sadece temel terimler')} (${MK.size})</option><option value="1" ${S.mil?'selected':''}>${L('All of them','Hepsi')}</option></select></div>
   <div class="card"><b>${L('Appearance','Görünüm')}</b><select id="theme"><option value="light">${L('Light','Açık')}</option><option value="dark" ${S.theme==='dark'?'selected':''}>${L('Night mode','Gece modu')}</option></select></div>
   <div class="card"><b>Dil / Language</b><select id="lang"><option value="en" ${S.lang==='tr'?'':'selected'}>English</option><option value="tr" ${S.lang==='tr'?'selected':''}>Türkçe</option></select></div>
   <button class="btn plain" id="exp">${L('Back up progress','İlerlemeyi yedekle')}</button><label class="btn plain file">${L('Restore backup','Yedeği geri yükle')}<input type="file" id="imp" accept=".json,application/json"></label>`,home);
   wireBack();
   $('basics').onchange=e=>{S.basics=e.target.value==='1';save()};
   if($('unknow'))$('unknow').onclick=()=>{if(confirm(L('Ask all the words you marked as known again?','Bildiğini işaretlediğin tüm kelimeler tekrar sorulsun mu?'))){S.known={};save();dir=0;progress()}};
+  $('mil').onchange=e=>{S.mil=e.target.value==='1';delete S.daily;save()};
   $('theme').onchange=e=>{S.theme=e.target.value;save();paint()};
-  $('goal').onchange=e=>{S.goal=+e.target.value;save()};
+  $('goal').onchange=e=>{S.goal=+e.target.value;delete S.daily;save()};
   $('lang').onchange=e=>{S.lang=e.target.value;save();dir=0;progress()};
   $('skip').onchange=e=>{S.skip=e.target.value==='1';save()};
   $('exp').onclick=async()=>{
@@ -201,7 +306,7 @@ function progress(){
     if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
     const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
   };
-  $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,basics:true,known:{},...d};save();home()}catch(x){alert(L('That file is not a Terimce backup.','Bu dosya bir Terimce yedeği değil.'))}};
+  $('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.p||!d.days)throw 0;S={goal:300,skip:true,basics:true,known:{},...d};S.v=S.v||0;save();location.reload()}catch(x){alert(L('That file is not a Terimce backup.','Bu dosya bir Terimce yedeği değil.'))}};
 }
 
 // iPhone Home Screen apps are fussy about speech: choose the voice ourselves, keep a reference to the
