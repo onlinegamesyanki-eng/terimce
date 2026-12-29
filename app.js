@@ -35,9 +35,10 @@ if(S.v!==3){
   S.v=3;save();
 }
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-const norm=s=>s.toLocaleLowerCase('tr').replace(/\(.*?\)/g,'').replace(/[çğıöşüâîû]/g,c=>'cgiosuaiu'['çğıöşüâîû'.indexOf(c)]).replace(/[^a-z0-9]+/g,' ').trim();
+// accents and Turkish letters do not count: agrément = agrement, şart = sart
+const fold=s=>s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+const norm=s=>fold(s).replace(/\(.*?\)/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const accepts=(w,v)=>meanings(w).some(t=>[t,...t.split(/[\/,;]/)].some(x=>norm(x)===v));
-const fold=s=>s.toLocaleLowerCase('tr').replace(/[çğıöşüâîûé]/g,c=>'cgiosuaiue'['çğıöşüâîûé'.indexOf(c)]);
 const variants=t=>[t,...t.split(/[\/,;|]/)].map(x=>x.replace(/\(.*?\)/g,'').trim()).filter(Boolean);
 // letters added, dropped, changed or swapped
 function dist(a,b){
@@ -256,7 +257,7 @@ function blank(){
   if(!Q.length)return end();
   const w=Q.shift(),[en,tr]=w.ex[Math.random()*w.ex.length|0],i=en.toLowerCase().indexOf(w.en.toLowerCase());
   const word=en.slice(i,i+w.en.length),rest=en.slice(i+w.en.length),end_=(rest.match(/^(es|s)(?![a-z])/i)||[''])[0];
-  const letters=word.replace(/[^a-z]/gi,'').length;
+  const letters=word.replace(/[^\p{L}]/gu,'').length;
   page(`${bar()}<div class="card"><span class="tag">${L('Fill the blank','Boşluk doldur')}</span><p class="sent">${esc(en.slice(0,i))}<span class="gap"></span>${esc(rest)}</p><p class="soft">${esc(tr)}</p><p class="row">${L('Starts with','İlk harf')} <b>${esc(word[0])}</b> · ${letters} ${L('letters','harf')}${word.includes(' ')?' · '+word.split(' ').length+' '+L('words','kelime'):''}</p></div>
   <form id="f"><input type="text" id="a" placeholder="${L('Type the English term','İngilizce terimi yaz')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="en"><button class="btn">${L('Check','Kontrol et')}</button></form>
   <div id="opts"></div><div class="two" id="help"><button class="btn plain" id="ch">${L('Show choices','Şıkları göster')}</button><button class="btn plain" id="idk">${L("I don't know",'Bilmiyorum')}</button></div>`,origin);
