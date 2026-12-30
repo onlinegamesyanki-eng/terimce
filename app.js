@@ -364,8 +364,8 @@ const drop=cancel=>{
 addEventListener('touchend',()=>drop(false));addEventListener('touchcancel',()=>drop(true));
 paint();home();
 // example sentences arrive just after the first screen, so the app opens quickly
-const loadEx=()=>{const s=document.createElement('script');s.src='sentences.js';
-  s.onload=()=>{for(const id in window.EX){const w=BY.get(id);if(w)w.ex=window.EX[id]}};
-  s.onerror=()=>{s.remove();setTimeout(loadEx,3000)};document.body.appendChild(s)};
+const loadEx=(files=['sentences.js','sentences2.js'])=>{const s=document.createElement('script');s.src=files[0];
+  s.onload=()=>{if(files.length>1)return loadEx(files.slice(1));for(const id in window.EX){const w=BY.get(id);if(w)w.ex=window.EX[id]}};
+  s.onerror=()=>{s.remove();setTimeout(()=>loadEx(files),3000)};document.body.appendChild(s)};
 loadEx();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
