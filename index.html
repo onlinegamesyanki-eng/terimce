@@ -66,6 +66,8 @@ h2{font-size:21px}.top{display:flex;gap:12px;align-items:center}.top .x{font-siz
 #splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:auto;text-align:center;cursor:pointer;color:#fff;background:linear-gradient(160deg,#3b1540,#7b2d6b 55%,#d8437a);padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px);transition:opacity .4s ease,transform .45s ease}
 #splash.out{opacity:0;transform:translateY(-6%) scale(1.04);pointer-events:none}
 .splashbox{margin:auto 0;max-width:520px}
+#splash{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#splash.held .wait i{animation-play-state:paused}
 .hand{font-family:Hand,'Bradley Hand','Snell Roundhand',cursive;font-weight:700;font-size:clamp(25px,7.6vw,38px);line-height:1.2;margin:0;animation:rise .7s ease-out both}
 .hand~.hand{font-size:clamp(22px,6.4vw,32px);color:#ffe3a3;animation-delay:.35s}
 .rule{display:block;width:70px;height:3px;border-radius:3px;background:#ffffff80;margin:16px auto;animation:pop .6s .25s ease-out both}

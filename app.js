@@ -445,16 +445,29 @@ function welcome(pick){
   const el=document.createElement('div');el.id='splash';el.setAttribute('role','dialog');
   el.innerHTML=`<div class="splashbox">${first?line(tr,'tr'):line(en,'en')}<span class="rule"></span>${first?line(en,'en'):line(tr,'tr')}
    <p class="who"><b>${esc(name)}</b><small>${esc(we)} · ${esc(wt)}</small><small class="src">${esc(src)}</small></p></div>
-   <div class="wait"><i></i></div><small class="tap">${L('Tap to continue','Devam etmek için dokun')}</small>`;
+   <div class="wait"><i></i></div><small class="tap">${L('Tap to continue · hold to read','Geçmek için dokun · okumak için basılı tut')}</small>`;
   document.body.appendChild(el);app.inert=true;
   let gone=false;
   const go=()=>{
-    if(gone)return;gone=true;clearTimeout(timer);el.classList.add('out');app.inert=false;
+    if(gone)return;gone=true;clearTimeout(timer);el.classList.remove('held');el.classList.add('out');app.inert=false;
     if(!goBack&&$('pk'))app.className='in';
     setTimeout(()=>el.remove(),450);
   };
-  const timer=setTimeout(go,5000);
-  el.addEventListener('click',e=>{e.stopPropagation();go()});
+  // a finger on the screen stops the countdown; it carries on from the same point when lifted
+  let left=5000,from=Date.now(),timer=setTimeout(go,left),held=false,downAt=0;
+  const fingers=new Set();
+  el.addEventListener('pointerdown',e=>{
+    if(!fingers.size){downAt=Date.now();held=false;clearTimeout(timer);left-=downAt-from;el.classList.add('held')}
+    fingers.add(e.pointerId);
+  });
+  const lift=e=>{
+    if(!fingers.delete(e.pointerId)||fingers.size||gone)return;
+    held=Date.now()-downAt>=300||e.type==='pointercancel';
+    from=Date.now();timer=setTimeout(go,Math.max(0,left));el.classList.remove('held');
+  };
+  el.addEventListener('pointerup',lift);el.addEventListener('pointercancel',lift);
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.addEventListener('click',e=>{e.stopPropagation();if(!held)go()}); // only a short tap skips
 }
 welcome();
 // iPhone often keeps the app asleep for days: greet again when a new day has started
