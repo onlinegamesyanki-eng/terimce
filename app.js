@@ -36,7 +36,7 @@ if(S.v!==3){
 }
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 // accents and Turkish letters do not count: agrément = agrement, şart = sart
-const fold=s=>s.toLocaleLowerCase('tr').replace(/’/g,"'").normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+const fold=s=>/^[ -~]*$/.test(s)?s.toLowerCase():s.toLocaleLowerCase('tr').replace(/’/g,"'").normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
 const norm=s=>fold(s).replace(/\(.*?\)/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const accepts=(w,v)=>meanings(w).some(t=>[t,...t.split(/[\/,;]/)].some(x=>norm(x)===v));
 const variants=t=>[t,...t.split(/[\/,;|]/)].map(x=>x.replace(/\(.*?\)/g,'').trim()).filter(Boolean);
@@ -47,12 +47,20 @@ function dist(a,b){
   return p[b.length];
 }
 // a typed answer that is one or two letters off; returns the intended spelling, or nothing
-const REAL={};
-function near(typed,targets,dict){
-  const v=norm(typed),real=REAL[dict]=REAL[dict]||new Set(W.flatMap(w=>variants(dict==='en'?w.en:w.tr.join('|'))).map(norm));
-  if(real.has(v))return; // another real term is not a typo
-  return targets.flatMap(variants).find(x=>{const y=norm(x),max=y.length>=8?2:y.length>=4?1:0;return max&&dist(v,y)<=max});
+const REAL={en:{set:new Set(),i:0},tr:{set:new Set(),i:0}};
+function addReal(dict,n){
+  const r=REAL[dict],end=Math.min(W.length,r.i+n);
+  for(;r.i<end;r.i++){const w=W[r.i];variants(dict==='en'?w.en:w.tr.join('|')).forEach(x=>r.set.add(norm(x)))}
+  return r.i<W.length;
 }
+function near(typed,targets,dict){
+  const v=norm(typed),close=targets.flatMap(variants).find(x=>{const y=norm(x),max=y.length>=8?2:y.length>=4?1:0;return max&&dist(v,y)<=max});
+  if(!close)return;
+  addReal(dict,W.length); // finishes whatever the background has not done yet
+  if(!REAL[dict].set.has(v))return close; // another real term is not a typo
+}
+// small slices, so no tap ever has to wait
+const warm=()=>{if(['en','tr'].some(d=>addReal(d,400)))setTimeout(warm,30)};
 // the right spelling with the letters you missed hidden
 function hint(typed,right){
   const a=fold(typed.trim()),b=fold(right);let i=0,j=0;
@@ -72,7 +80,7 @@ const page=(h,back=null)=>{
   dir=1;
 };
 const back=()=>{if(goBack){dir=-1;goBack()}};
-const due=()=>Object.keys(S.p).filter(i=>S.p[i].due<=day()&&BY.has(i)&&show(BY.get(i))).sort((a,b)=>S.p[a].due-S.p[b].due).map(i=>BY.get(i));
+const due=(t=day())=>Object.keys(S.p).filter(i=>S.p[i].due<=t&&BY.has(i)&&show(BY.get(i))).sort((a,b)=>S.p[a].due-S.p[b].due).map(i=>BY.get(i));
 const hard=()=>Object.keys(S.p).filter(i=>S.p[i].miss&&S.p[i].lv<4&&BY.has(i)&&show(BY.get(i))).sort((a,b)=>S.p[b].miss-S.p[a].miss).map(i=>BY.get(i));
 const title=name=>`<div class="top"><button class="x" id="back" aria-label="${L('Back','Geri')}">‹</button><h2>${esc(name)}</h2></div>`;
 const wireBack=()=>$('back').onclick=back;
@@ -232,7 +240,7 @@ function answer(w,ok,picked,typed,close){
   else if(ok&&firstTry&&before.n&&before.due>t)S.p[w.id]={...before,c:before.c+1};
   else set(ok);
   const pass=ok||!!close;
-  if(pass)S.days[t]=(S.days[t]||0)+1;save();
+  if(pass)S.days[t]=(S.days[t]||0)+1;
   Q.shift();w.retry=!pass;if(pass){done++;right++}else Q.splice(Math.min(4,Q.length),0,w);
   keep();dir=0;
   page(head(w)+`<div class="card pop ${ok?'ok':close?'near':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):close?L('Right word, but misspelled.','Doğru kelime, ama yazımı hatalı.'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${meanings(w).length>w.tr.length?`<p class="soft">${L('Also','Ayrıca')}: ${esc(meanings(w).filter(x=>!w.tr.includes(x)).join(' / '))}</p>`:''}${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
@@ -365,7 +373,7 @@ addEventListener('touchend',()=>drop(false));addEventListener('touchcancel',()=>
 paint();home();
 // example sentences arrive just after the first screen, so the app opens quickly
 const loadEx=(files=['sentences.js','sentences2.js'])=>{const s=document.createElement('script');s.src=files[0];
-  s.onload=()=>{if(files.length>1)return loadEx(files.slice(1));for(const id in window.EX){const w=BY.get(id);if(w)w.ex=window.EX[id]}};
+  s.onload=()=>{if(files.length>1)return loadEx(files.slice(1));for(const id in window.EX){const w=BY.get(id);if(w)w.ex=window.EX[id]}setTimeout(warm,500)};
   s.onerror=()=>{s.remove();setTimeout(()=>loadEx(files),3000)};document.body.appendChild(s)};
 loadEx();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
