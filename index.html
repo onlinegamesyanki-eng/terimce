@@ -55,6 +55,24 @@ h2{font-size:21px}.top{display:flex;gap:12px;align-items:center}.top .x{font-siz
 .meter{display:block;height:8px;background:var(--line);border-radius:9px;margin-top:8px;overflow:hidden}.meter i{display:block;height:100%;background:var(--coral)}
 .word.long{font-size:23px}.sent{font-size:20px;margin:12px 0}.gap{display:inline-block;width:110px;border-bottom:3px solid var(--coral)}.row{margin-top:12px}
 .chart{display:flex;align-items:flex-end;gap:4px;height:130px;margin-top:10px}.chart div{flex:1;text-align:center;font-size:10px}.chart i{display:block;background:var(--main);border-radius:5px 5px 0 0;min-height:3px}
+.statbtn{float:right;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:9px 13px;font-weight:700;color:var(--ink);cursor:pointer;margin-top:4px}
+.split{display:flex;height:14px;border-radius:9px;overflow:hidden;margin-top:10px;background:var(--line)}.split i{display:block;height:100%}
+.split .c{background:#1f9d74}.split .w{background:#e0526b}.split .u{background:#e8a020}
+.legend{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:8px;font-size:14px;font-weight:700}.legend span::before{content:'●';margin-right:4px}
+.legend .c::before{color:#1f9d74}.legend .w::before{color:#e0526b}.legend .u::before{color:#e8a020}
+.delta{font-weight:800;white-space:nowrap}.delta.up{color:#178a65}.delta.down{color:#d03a57}.dark .delta.up{color:#4fd1a5}.dark .delta.down{color:#ff8da1}
+@font-face{font-family:Hand;src:url(caveat.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F}
+@font-face{font-family:Hand;src:url(caveat-ext.woff2) format('woff2');font-weight:700;font-display:swap;unicode-range:U+0100-024F,U+1E00-1EFF}
+#splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:auto;text-align:center;cursor:pointer;color:#fff;background:linear-gradient(160deg,#3b1540,#7b2d6b 55%,#d8437a);padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px);transition:opacity .4s ease,transform .45s ease}
+#splash.out{opacity:0;transform:translateY(-6%) scale(1.04);pointer-events:none}
+.splashbox{margin:auto 0;max-width:520px}
+.hand{font-family:Hand,'Bradley Hand','Snell Roundhand',cursive;font-weight:700;font-size:clamp(25px,7.6vw,38px);line-height:1.2;margin:0;animation:rise .7s ease-out both}
+.hand~.hand{font-size:clamp(22px,6.4vw,32px);color:#ffe3a3;animation-delay:.35s}
+.rule{display:block;width:70px;height:3px;border-radius:3px;background:#ffffff80;margin:16px auto;animation:pop .6s .25s ease-out both}
+#splash small{color:#fff}
+.who{margin-top:22px;animation:rise .7s .6s ease-out both}.who b,.who small{display:block}.who small{opacity:.85;margin-top:3px}.who .src{opacity:.65;font-style:italic}
+.wait{flex:none;width:140px;height:5px;border-radius:5px;background:#ffffff33;overflow:hidden;margin-top:16px}.wait i{display:block;height:100%;background:#ffd166;animation:fillup 5s linear both}
+.tap{opacity:.7;margin-top:8px}@keyframes fillup{from{width:0}to{width:100%}}
 </style>
 </head>
 <body>
@@ -62,6 +80,7 @@ h2{font-size:21px}.top{display:flex;gap:12px;align-items:center}.top .x{font-siz
 <script src="words.js"></script>
 <script src="basics.js"></script>
 <script src="milkey.js"></script>
+<script src="quotes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

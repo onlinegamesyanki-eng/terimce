@@ -85,12 +85,74 @@ const hard=()=>Object.keys(S.p).filter(i=>S.p[i].miss&&S.p[i].lv<4&&BY.has(i)&&s
 const title=name=>`<div class="top"><button class="x" id="back" aria-label="${L('Back','Geri')}">‹</button><h2>${esc(name)}</h2></div>`;
 const wireBack=()=>$('back').onclick=back;
 
+// ---- statistics: every answer is counted as 0 correct, 1 wrong or 2 "I don't know" ----
+function initStats(){
+  if(S.st)return;
+  S.st={t:{},d:{},rec:0};S.unk={};
+  Object.entries(S.p).forEach(([id,p])=>{ // answers given before statistics existed
+    const w=BY.get(id);if(!w)return;
+    const x=S.st.t[w.g]=S.st.t[w.g]||{n:[0,0,0],first:'',last:''};x.n[0]+=p.c||0;x.n[1]+=p.miss||0;
+    if(p.miss&&!p.lv)S.unk[id]=1;
+    if(p.miss)S.st.old=1;
+  });
+  save();
+}
+initStats();
+// returns a function that takes this answer back (for "My answer was right")
+function record(w,res){
+  const d=day(),st=S.st,was=JSON.stringify([st.t[w.g]||null,st.d[d]||null,S.unk[w.id]||0,st.rec]);
+  const x=st.t[w.g]=st.t[w.g]||{n:[0,0,0],first:'',last:''};
+  x.n[res]++;if(x.first.length<20)x.first+=res;x.last=(x.last+res).slice(-20);
+  (st.d[d]=st.d[d]||[0,0,0])[res]++;
+  Object.keys(st.d).forEach(k=>{if(+k<d-60)delete st.d[k]});
+  if(res)S.unk[w.id]=1;else if(S.unk[w.id]){delete S.unk[w.id];st.rec++}
+  return ()=>{
+    const [t,dd,u,r]=JSON.parse(was);
+    if(t)st.t[w.g]=t;else delete st.t[w.g];
+    if(dd)st.d[d]=dd;else delete st.d[d];
+    if(u)S.unk[w.id]=1;else delete S.unk[w.id];
+    st.rec=r;
+  };
+}
+const add=list=>list.reduce((a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],[0,0,0]);
+// whole percentages that always add up to 100
+function percents(n){
+  const all=n[0]+n[1]+n[2];if(!all)return [0,0,0];
+  const raw=n.map(v=>v*100/all),out=raw.map(Math.floor);
+  raw.map((v,i)=>[v-out[i],i]).sort((a,b)=>b[0]-a[0]).slice(0,100-out[0]-out[1]-out[2]).forEach(a=>out[a[1]]++);
+  return out;
+}
+const share=text=>Math.round([...text].filter(c=>c==='0').length*100/text.length);
+const split=n=>{const [c,w,u]=percents(n);return `<span class="split"><i class="c" style="width:${c}%"></i><i class="w" style="width:${w}%"></i><i class="u" style="width:${u}%"></i></span>
+  <p class="legend"><span class="c">${L('Correct','Doğru')} ${c}%</span><span class="w">${L('Wrong','Yanlış')} ${w}%</span><span class="u">${L("Didn't know",'Bilmiyorum')} ${u}%</span></p>`};
+const trend=(before,now,a,b)=>`<p class="row">${a} <b>${before}%</b> → ${b} <b>${now}%</b> <span class="delta ${now>before?'up':now<before?'down':''}">${now>before?'▲ +'+(now-before):now<before?'▼ '+(now-before):'＝'}</span></p>`;
+function stats(){
+  const t=day(),st=S.st,total=add(Object.values(st.t).map(x=>x.n));
+  const range=(from,to)=>add(Array.from({length:to-from+1},(_,i)=>st.d[t-to+i]||[0,0,0]));
+  const now=range(0,6),before=range(7,13),sum=n=>n[0]+n[1]+n[2];
+  const seen={},unk={};
+  W.forEach(w=>{if(S.p[w.id])seen[w.g]=(seen[w.g]||0)+1;if(S.unk[w.id]&&show(w))unk[w.g]=(unk[w.g]||0)+1});
+  const unknown=Object.values(unk).reduce((a,b)=>a+b,0),words=Object.keys(S.p).filter(i=>BY.has(i)).length;
+  const days=Array.from({length:14},(_,i)=>st.d[t-13+i]||null);
+  const rows=T.filter(x=>st.t[x.name]||seen[x.name]).sort((a,b)=>sum((st.t[b.name]||{n:[0,0,0]}).n)-sum((st.t[a.name]||{n:[0,0,0]}).n));
+  page(title(L('Statistics','İstatistikler'))+(!sum(total)?`<div class="card"><p>${L('Answer a few words and your statistics will appear here.','Birkaç kelime cevapla, istatistiklerin burada görünecek.')}</p></div>`:
+  `<div class="stats"><div class="card"><b>${words}</b><small>${L('words tried','denenen kelime')}</small></div><div class="card"><b>${unknown}</b><small>${L("don't know yet",'henüz bilinmiyor')}</small></div><div class="card"><b>${st.rec}</b><small>${L('fixed after a miss','yanlıştan düzeltilen')}</small></div></div>
+  <div class="card"><b>${L('All answers','Tüm cevaplar')}</b> <small>(${sum(total)})</small>${split(total)}</div>
+  <div class="card"><b>${L('Your improvement','Gelişimin')}</b>${sum(now)&&sum(before)?trend(percents(before)[0],percents(now)[0],L('Week before','Önceki hafta'),L('last 7 days','son 7 gün')):`<p class="soft row">${L('A weekly comparison appears after you have studied in two different weeks.','Haftalık karşılaştırma, iki farklı haftada çalıştıktan sonra görünür.')}</p>`}
+   <p class="soft row">${L('Correct answers per day, last 14 days (%)','Son 14 günde günlük doğru cevap oranı (%)')}</p><div class="chart">${days.map(n=>{const c=n?percents(n)[0]:null;return `<div><small>${c??''}</small><i style="height:${c??0}px;${n?'':'visibility:hidden'}"></i></div>`}).join('')}</div></div>
+  <h2 class="row">${L('Topic by topic','Konu konu')}</h2>`+rows.map(x=>{const a=st.t[x.name]||{n:[0,0,0],first:'',last:''},m=x.words.length,k=seen[x.name]||0;return `<div class="card topic"><b>${esc(nm(x.name))}</b>
+    <p class="soft">${L(`${k} of ${m} words tried`,`${m} kelimenin ${k} tanesi denendi`)} · ${L("don't know",'bilinmeyen')}: <b>${unk[x.name]||0}</b></p><span class="meter"><i style="width:${k/m*100}%"></i></span>
+    ${sum(a.n)?split(a.n):''}${sum(a.n)>=40&&a.first.length===20?trend(share(a.first),share(a.last),L('First 20 answers','İlk 20 cevap'),L('latest 20','son 20')):''}</div>`}).join('')+
+  (st.old?`<p class="soft row">${L('For answers given before this screen was added, "I didn\'t know" is counted as wrong.','Bu ekran eklenmeden önceki cevaplarda "Bilmiyorum" yanlış sayıldı.')}</p>`:'')),home);
+  wireBack();
+}
+
 function streak(){let d=day(),n=0;if(!S.days[d])d--;while(S.days[d]){n++;d--}return n}
 
 function home(){
   const today=S.days[day()]||0,pct=Math.min(100,today/S.goal*100),D=due().length,H=hard().length;
   const learned=Object.values(S.p).filter(p=>p.lv>=3&&!p.chk).length;
-  page(`<h1>Terim<span>ce</span></h1><p class="soft">${L('Foreign affairs terms','Dışişleri terimleri')}</p>
+  page(`<button class="statbtn" id="st">📊 ${L('Stats','İstatistik')}</button><h1>Terim<span>ce</span></h1><p class="soft">${L('Foreign affairs terms','Dışişleri terimleri')}</p>
   <div class="card hero"><div class="ring" style="background:conic-gradient(var(--sun) ${pct}%,#ffffff40 0)"><b>${today}</b></div>
    <div><h2>${L("Today's goal",'Günlük hedef')}</h2><small>${today>=S.goal?L('Goal reached. Well done.','Hedefe ulaştın. Tebrikler.'):L((S.goal-today)+' correct answers to go',(S.goal-today)+' doğru cevap kaldı')}</small></div></div>
   <div class="stats"><div class="card"><b>${streak()}</b><small>${L('day streak','gün seri')}</small></div><div class="card"><b>${D}</b><small>${L('to review','tekrar')}</small></div><div class="card"><b>${learned}</b><small>${L('learned','öğrenilen')}</small></div></div>
@@ -103,7 +165,7 @@ function home(){
   $('pk').onclick=daily;
   $('rv').onclick=()=>{origin=home;start(due().slice(0,S.goal),'review')};
   $('hd').onclick=()=>{origin=home;start(hard().slice(0,SIZE),'hard')};
-  $('fill').onclick=fill;$('pr').onclick=progress;
+  $('st').onclick=stats;$('fill').onclick=fill;$('pr').onclick=progress;
 }
 
 const seenIn=L=>L.filter(w=>solved(w.id)).length;
@@ -241,13 +303,14 @@ function answer(w,ok,picked,typed,close){
   else set(ok);
   const pass=ok||!!close;
   if(pass)S.days[t]=(S.days[t]||0)+1;
+  const takeBack=record(w,pass?0:picked===undefined?2:1);
   Q.shift();w.retry=!pass;if(pass){done++;right++}else Q.splice(Math.min(4,Q.length),0,w);
   keep();dir=0;
   page(head(w)+`<div class="card pop ${ok?'ok':close?'near':'no'}" role="status"><b>${ok?L('Correct!','Doğru!'):close?L('Right word, but misspelled.','Doğru kelime, ama yazımı hatalı.'):L('Not quite. It will come back.','Olmadı. Bu kelime tekrar gelecek.')}</b><div class="word ${w.tr[0].length>30?'long':''}">${esc(w.tr.join(' / '))}</div>${meanings(w).length>w.tr.length?`<p class="soft">${L('Also','Ayrıca')}: ${esc(meanings(w).filter(x=>!w.tr.includes(x)).join(' / '))}</p>`:''}${!ok&&picked?`<small>${L('Your answer','Senin cevabın')}: ${esc(picked)}</small>`:''}</div>${sentence(w,before.n)}
   <button class="btn" id="next">${L('Continue','Devam')}</button>${!ok&&!close&&typed?`<button class="btn plain" id="was">${L('My answer was right','Cevabım doğruydu')}</button>`:''}${knowBtn()}`,origin);
   $('know').onclick=()=>markKnown(w);
   $('quit').onclick=back;$('next').onclick=ask;
-  if($('was'))$('was').onclick=()=>{const i=Q.indexOf(w);if(i>-1)Q.splice(i,1);w.retry=false;set(true);S.days[t]=(S.days[t]||0)+1;save();done++;right++;keep();ask()};
+  if($('was'))$('was').onclick=()=>{const i=Q.indexOf(w);if(i>-1)Q.splice(i,1);w.retry=false;set(true);takeBack();record(w,0);S.days[t]=(S.days[t]||0)+1;save();done++;right++;keep();ask()};
 }
 
 function end(){
@@ -274,7 +337,8 @@ function blank(){
   let tries=0;
   // result: 'ok', 'near' or 'no'
   const finish=(result,picked)=>{
-    done++;if(result!=='no'){right++;(S.f=S.f||{})[w.id]=filled(w)+1;save()}
+    done++;if(result!=='no'){right++;(S.f=S.f||{})[w.id]=filled(w)+1}
+    record(w,result!=='no'?0:picked===undefined?2:1);save();
     $('f').remove();$('help').remove();if($('near'))$('near').remove();app.querySelectorAll('.opt').forEach(b=>{b.disabled=true;if(b.textContent===w.en)b.classList.add('ok');else if(b.textContent===picked)b.classList.add('no')});
     const g=app.querySelector('.gap');g.outerHTML=`<mark>${esc(word)}</mark>`;
     app.insertAdjacentHTML('beforeend',`<div class="card pop ${result}" role="status"><b>${result==='ok'?L('Correct!','Doğru!'):result==='near'?L('Right word, but misspelled.','Doğru kelime, ama yazımı hatalı.'):L('Not quite.','Olmadı.')}</b><div class="word long">${esc(word+end_)}</div><p class="soft">${esc(w.tr.join(' / '))}</p></div><button class="btn" id="next">${L('Continue','Devam')}</button>`);
@@ -371,6 +435,30 @@ const drop=cancel=>{
 };
 addEventListener('touchend',()=>drop(false));addEventListener('touchcancel',()=>drop(true));
 paint();home();
+// a quote a day greets you when the app opens: 5 seconds, or tap to go straight on
+let quoteDay=null;
+function welcome(pick){
+  if(!window.QUOTES||$('splash'))return;
+  quoteDay=day();
+  const [en,tr,name,we,wt,src]=QUOTES[pick??quoteDay*37%QUOTES.length],first=S.lang==='tr';
+  const line=(text,lang)=>`<p class="hand" lang="${lang}">“${esc(text)}”</p>`;
+  const el=document.createElement('div');el.id='splash';el.setAttribute('role','dialog');
+  el.innerHTML=`<div class="splashbox">${first?line(tr,'tr'):line(en,'en')}<span class="rule"></span>${first?line(en,'en'):line(tr,'tr')}
+   <p class="who"><b>${esc(name)}</b><small>${esc(we)} · ${esc(wt)}</small><small class="src">${esc(src)}</small></p></div>
+   <div class="wait"><i></i></div><small class="tap">${L('Tap to continue','Devam etmek için dokun')}</small>`;
+  document.body.appendChild(el);app.inert=true;
+  let gone=false;
+  const go=()=>{
+    if(gone)return;gone=true;clearTimeout(timer);el.classList.add('out');app.inert=false;
+    if(!goBack&&$('pk'))app.className='in';
+    setTimeout(()=>el.remove(),450);
+  };
+  const timer=setTimeout(go,5000);
+  el.addEventListener('click',e=>{e.stopPropagation();go()});
+}
+welcome();
+// iPhone often keeps the app asleep for days: greet again when a new day has started
+addEventListener('visibilitychange',()=>{if(!document.hidden&&quoteDay!==null&&quoteDay!==day())welcome()});
 // example sentences arrive just after the first screen, so the app opens quickly
 const loadEx=(files=['sentences.js','sentences2.js'])=>{const s=document.createElement('script');s.src=files[0];
   s.onload=()=>{if(files.length>1)return loadEx(files.slice(1));for(const id in window.EX){const w=BY.get(id);if(w)w.ex=window.EX[id]}setTimeout(warm,500)};
